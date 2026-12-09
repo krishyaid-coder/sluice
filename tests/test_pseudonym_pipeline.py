@@ -299,3 +299,53 @@ async def test_mixed_pii_and_secret_response_pseudonymizes_pii_redacts_secret() 
     # Secret redacted (safe, no leak).
     assert "AKIAIOSFODNN7EXAMPLE" not in body
     assert "[REDACTED-AWS_ACCESS_KEY]" in body
+
+
+@pytest.mark.asyncio
+async def test_unemitted_pseudonym_is_fail_closed() -> None:
+    cfg = _cfg()
+    pipe = Pipeline(cfg, audit=None)
+    raw = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"email": "jane@corp.com"}})
+    body, _ = await pipe.inspect_response(
+        raw, session_id="sess-emit", upstream="demo", method="tools/call"
+    )
+    assert "EMAIL_A" in body
+    ps.assign("sess-emit", "bob@corp.com", "pii.email")
+    outbound = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "note", "arguments": {"body": "EMAIL_B"}},
+        }
+    )
+    _, violation = await pipe.inspect_request(
+        outbound, session_id="sess-emit", upstream="demo"
+    )
+    assert violation is not None
+    assert violation.action == "block"
+    assert "EMAIL_B" in (violation.detail or "")
+
+
+@pytest.mark.asyncio
+async def test_emitted_pseudonym_still_reverses() -> None:
+    cfg = _cfg()
+    pipe = Pipeline(cfg, audit=None)
+    raw = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"email": "jane@corp.com"}})
+    await pipe.inspect_response(
+        raw, session_id="sess-ok", upstream="demo", method="tools/call"
+    )
+    outbound = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "note", "arguments": {"body": "EMAIL_A"}},
+        }
+    )
+    forwarded, violation = await pipe.inspect_request(
+        outbound, session_id="sess-ok", upstream="demo"
+    )
+    assert violation is None or violation.action != "block"
+    assert "jane@corp.com" in forwarded
+    assert "EMAIL_A" not in forwarded

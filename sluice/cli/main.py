@@ -9,7 +9,8 @@ import typer
 import yaml
 
 from sluice import __version__
-from sluice.audit import build_audit_sink
+from sluice.audit import benign, build_audit_sink
+from sluice.audit.report import sqlite_sink
 from sluice.audit.sink import AuditFilter
 from sluice.cli.presets import presets_app
 from sluice.cli.report import register as register_report
@@ -108,23 +109,71 @@ def logs_cmd(
     since: str = typer.Option("1h", "--since", help="Duration like 1h, 30m"),
     upstream: str | None = typer.Option(None, "--upstream"),
     action: str | None = typer.Option(None, "--action"),
+    detector: str | None = typer.Option(None, "--detector"),
     json_out: bool = typer.Option(False, "--json"),
     limit: int = typer.Option(50, "--limit"),
+    mark_benign: int | None = typer.Option(None, "--mark-benign", help="Event id to allowlist"),
+    list_benign: bool = typer.Option(False, "--list-benign"),
+    unmark_benign: str | None = typer.Option(None, "--unmark-benign", help="Hash prefix to remove"),
 ) -> None:
-    """Query the audit log."""
+    """Query the audit log, or manage the entropy benign allowlist."""
     config_path = find_config(str(config) if config else None)
     cfg = load_config(config_path)
+    benign.configure(cfg.audit.sqlite.path)
+
+    if list_benign:
+        rows = benign.list_entries()
+        if not rows:
+            typer.echo("No benign hashes.")
+            return
+        for digest, first_seen in rows:
+            typer.echo(f"{digest[:8]}…  first_seen={first_seen}")
+        return
+
+    if unmark_benign:
+        removed = benign.unmark_prefix(unmark_benign)
+        typer.echo(f"removed {removed} benign hash(es)")
+        return
+
     audit = build_audit_sink(cfg)
     if audit is None:
         typer.echo("No audit sink configured", err=True)
         raise typer.Exit(1)
+
+    if mark_benign is not None:
+        sink = sqlite_sink(audit)
+        if sink is None:
+            typer.echo("mark-benign requires a sqlite audit sink", err=True)
+            raise typer.Exit(1)
+
+        async def _mark():
+            event = await sink.event_by_id(mark_benign)
+            await sink.close()
+            return event
+
+        event = asyncio.run(_mark())
+        if event is None:
+            typer.echo(f"event {mark_benign} not found", err=True)
+            raise typer.Exit(1)
+        if not event.value_hashes:
+            typer.echo("event has no stored value hashes", err=True)
+            raise typer.Exit(1)
+        added = benign.add_hashes(event.value_hashes, event_id=event.event_id)
+        typer.echo(f"marked {added} hash(es) benign from event {mark_benign}")
+        return
 
     since_ms = _parse_since(since)
 
     async def _run():
         count = 0
         async for event in audit.query(
-            AuditFilter(since_ms=since_ms, upstream=upstream, action=action, limit=limit)
+            AuditFilter(
+                since_ms=since_ms,
+                upstream=upstream,
+                action=action,
+                detector=detector,
+                limit=limit,
+            )
         ):
             count += 1
             if json_out:

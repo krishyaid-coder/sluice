@@ -96,7 +96,20 @@ pseudonym:
 - `fail_closed_on_reverse`: block outbound calls containing unknown
   pseudonym-shaped tokens. Default `true`. Only set `false` if you have
   understood the trade-off.
+- `strict_emitted_reverse`: only reverse-substitute a pseudonym that was
+  actually present in a tool response sent to the client this session.
+  Assigned-but-never-emitted tokens are treated as unknown (fail-closed).
+  Default `true`. This blocks the model writing `EMAIL_B` when it only
+  ever saw `EMAIL_A`.
 - `scheme`: reserved for future extensions. Only `type_alpha` today.
+
+### Emitted vs assigned
+
+`assign()` happens when the engine substitutes PII in a response. `mark_emitted()`
+runs on the body that actually leaves `inspect_response` toward the client.
+Reverse pass requires `is_emitted(token)` when `strict_emitted_reverse` is on.
+Silent misdirection (substituting a real value the model never saw) is worse
+than a block.
 
 ---
 

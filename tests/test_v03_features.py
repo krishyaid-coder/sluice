@@ -5,6 +5,8 @@ def test_presets_list():
     names = list_presets()
     assert "filesystem" in names
     assert "github" in names
+    assert "no-read-to-public-write" in names
+    assert "no-anything-to-irreversible" in names
     assert len(names) >= 5
 
 

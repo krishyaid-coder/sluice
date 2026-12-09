@@ -203,6 +203,14 @@ taint:
   enabled: true
   min_length: 12
   provenance: true
+  max_marks: 4096
+  min_chunk_length: 8
+  partial_length: 8
+
+egress:
+  enabled: false
+  allow_identities: []   # upstream name or url:/cmd: identity
+  allow_targets: []      # relay destinations (url / recipient prefixes)
 
 audit:
   sink: sqlite
@@ -507,7 +515,8 @@ Audit rows never store raw secrets. `redacted_preview` is detector labels plus S
 
 - Sluice is a **local** gate. It does not phone home.
 - Bind to `127.0.0.1` unless you set `dashboard.token` for remote binds.
-- Taint v0.3 uses substring matching with JSON-path provenance. It is fast and deterministic, not a full data-flow analysis engine.
+- Taint uses substring matching (with encoding decode, in-call chunks, and LRU cap) plus JSON-path provenance. It is fast and deterministic, not a full data-flow analysis engine. Encodings and splits can be improved; paraphrase cannot. `egress` allowlists sinks by identity and relays by target.
+- Source/sink presets (`preset:no-read-to-public-write`) tag tools as read / internal-write / public-write / irreversible. See [presets.md](presets.md).
 - Report vulnerabilities per [SECURITY.md](../SECURITY.md).
 
 ---

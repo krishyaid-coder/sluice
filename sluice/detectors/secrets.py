@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import re
 
+from sluice.audit import benign
 from sluice.detectors.base import Hit, ScanContext, register
 
 PATTERNS: dict[str, str] = {
@@ -43,6 +44,8 @@ def _high_entropy_tokens(text: str) -> list[Hit]:
     hits: list[Hit] = []
     for token in re.split(r"[\s,;\"']+", text):
         if len(token) >= MIN_ENTROPY_LEN and _shannon_entropy(token) >= ENTROPY_THRESHOLD:
+            if benign.contains_value(token):
+                continue
             start = text.find(token)
             if start >= 0:
                 hits.append(

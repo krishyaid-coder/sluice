@@ -54,21 +54,31 @@ def _filter_hits(hits: list[Hit], enabled: set[str]) -> list[Hit]:
 
 
 def _match_rule(
-    rule_detector: str,
-    rule_upstream: str | None,
-    rule_tool: str | None,
+    rule,
     hit: Hit,
     upstream: str,
     tool: str | None,
+    cfg: SluiceConfig,
+    source_tool: str | None = None,
+    source_upstream: str | None = None,
 ) -> bool:
     from sluice.detectors.base import match_detector_pattern
+    from sluice.policy.tags import tool_tag
 
-    if not match_detector_pattern(rule_detector, hit.detector_id):
+    if not match_detector_pattern(rule.detector, hit.detector_id):
         return False
-    if rule_upstream and not fnmatch.fnmatch(upstream, rule_upstream):
+    if rule.upstream and not fnmatch.fnmatch(upstream, rule.upstream):
         return False
-    if rule_tool and tool and not fnmatch.fnmatch(tool, rule_tool):
+    if rule.tool and tool and not fnmatch.fnmatch(tool, rule.tool):
         return False
+    if rule.source_tag:
+        actual = tool_tag(cfg, source_upstream, source_tool)
+        if actual != rule.source_tag:
+            return False
+    if rule.sink_tag:
+        actual_sink = tool_tag(cfg, upstream, tool)
+        if actual_sink != rule.sink_tag:
+            return False
     return True
 
 
@@ -77,6 +87,8 @@ def resolve_action(
     cfg: SluiceConfig,
     upstream: str,
     tool: str | None,
+    source_tool: str | None = None,
+    source_upstream: str | None = None,
 ) -> ResolvedAction | None:
     if not hits:
         return None
@@ -85,7 +97,15 @@ def resolve_action(
         matching = [
             h
             for h in hits
-            if _match_rule(rule.detector, rule.upstream, rule.tool, h, upstream, tool)
+            if _match_rule(
+                rule,
+                h,
+                upstream,
+                tool,
+                cfg,
+                source_tool=source_tool,
+                source_upstream=source_upstream,
+            )
         ]
         if matching:
             return ResolvedAction(

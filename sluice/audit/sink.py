@@ -13,6 +13,7 @@ class AuditFilter:
     upstream: str | None = None
     action: str | None = None
     session_id: str | None = None
+    detector: str | None = None
     limit: int = 100
 
 

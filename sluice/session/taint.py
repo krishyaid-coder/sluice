@@ -16,6 +16,10 @@ def configure(cfg: SluiceConfig | TaintConfig) -> None:
         min_length=taint_cfg.min_length,
         scope=taint_cfg.scope,
         provenance=taint_cfg.provenance,
+        max_marks=taint_cfg.max_marks,
+        min_chunk_length=taint_cfg.min_chunk_length,
+        partial_length=taint_cfg.partial_length,
+        decode_depth=taint_cfg.decode_depth,
     )
 
 

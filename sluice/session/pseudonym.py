@@ -85,6 +85,7 @@ class PseudonymRegistry:
     forward: dict[str, str] = field(default_factory=dict)  # real -> pseudonym
     reverse: dict[str, str] = field(default_factory=dict)  # pseudonym -> real
     counters: dict[str, int] = field(default_factory=dict)  # type_prefix -> next_idx
+    emitted: set[str] = field(default_factory=set)
 
     def assign(self, value: str, detector_id: str) -> str:
         """Return the pseudonym for value, assigning a new one if needed."""
@@ -111,6 +112,13 @@ class PseudonymRegistry:
     def lookup(self, pseudonym: str) -> str | None:
         """Return the real value for a pseudonym, or None if unknown."""
         return self.reverse.get(pseudonym)
+
+    def mark_emitted(self, pseudonym: str) -> None:
+        if pseudonym:
+            self.emitted.add(pseudonym)
+
+    def is_emitted(self, pseudonym: str) -> bool:
+        return pseudonym in self.emitted
 
     def mappings(self) -> dict[str, str]:
         """Snapshot of forward mappings (real -> pseudonym). Copy, not view."""
@@ -145,9 +153,15 @@ def find_pseudonym_tokens(
 class PseudonymStore:
     """Container for per-session PseudonymRegistry instances."""
 
-    def __init__(self, enabled: bool = True, fail_closed_on_reverse: bool = True) -> None:
+    def __init__(
+        self,
+        enabled: bool = True,
+        fail_closed_on_reverse: bool = True,
+        strict_emitted_reverse: bool = True,
+    ) -> None:
         self._enabled = enabled
         self._fail_closed = fail_closed_on_reverse
+        self._strict_emitted = strict_emitted_reverse
         self._sessions: dict[str, PseudonymRegistry] = {}
         self._lock = threading.Lock()
 
@@ -158,6 +172,10 @@ class PseudonymStore:
     @property
     def fail_closed_on_reverse(self) -> bool:
         return self._fail_closed
+
+    @property
+    def strict_emitted_reverse(self) -> bool:
+        return self._strict_emitted
 
     def registry(self, session_id: str) -> PseudonymRegistry:
         with self._lock:
@@ -189,6 +207,7 @@ def configure(cfg: SluiceConfig | PseudonymConfig) -> None:
     _store = PseudonymStore(
         enabled=pcfg.enabled,
         fail_closed_on_reverse=pcfg.fail_closed_on_reverse,
+        strict_emitted_reverse=pcfg.strict_emitted_reverse,
     )
 
 

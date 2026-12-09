@@ -1,26 +1,48 @@
 from __future__ import annotations
 
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 
+from sluice.session.normalize import expand_text
 from sluice.session.provenance import TaintMark, paths_for_value, value_hash
 
 
 @dataclass
 class TaintStore:
     min_length: int = 12
-    marks: set[str] = field(default_factory=set)
-    hashes: set[str] = field(default_factory=set)
-    provenance: dict[str, TaintMark] = field(default_factory=dict)
+    max_marks: int = 4096
+    min_chunk_length: int = 8
+    partial_length: int = 8
+    marks: OrderedDict[str, TaintMark | None] = field(default_factory=OrderedDict)
+    hashes: dict[str, str] = field(default_factory=dict)
 
 
 class SessionStore:
-    def __init__(self, min_length: int = 12, scope: str = "session", provenance: bool = True) -> None:
+    def __init__(
+        self,
+        min_length: int = 12,
+        scope: str = "session",
+        provenance: bool = True,
+        max_marks: int = 4096,
+        min_chunk_length: int = 8,
+        partial_length: int = 8,
+        decode_depth: int = 2,
+    ) -> None:
         self._min_length = min_length
         self._scope = scope
         self._provenance_enabled = provenance
+        self._max_marks = max(1, max_marks)
+        self._min_chunk_length = min_chunk_length
+        self._partial_length = partial_length
+        self._decode_depth = decode_depth
         self._sessions: dict[str, TaintStore] = {}
-        self._process_store = TaintStore(min_length=min_length)
+        self._process_store = TaintStore(
+            min_length=min_length,
+            max_marks=self._max_marks,
+            min_chunk_length=min_chunk_length,
+            partial_length=partial_length,
+        )
         self._lock = threading.Lock()
 
     def _store_for(self, session_id: str) -> TaintStore:
@@ -28,8 +50,19 @@ class SessionStore:
             return self._process_store
         with self._lock:
             if session_id not in self._sessions:
-                self._sessions[session_id] = TaintStore(min_length=self._min_length)
+                self._sessions[session_id] = TaintStore(
+                    min_length=self._min_length,
+                    max_marks=self._max_marks,
+                    min_chunk_length=self._min_chunk_length,
+                    partial_length=self._partial_length,
+                )
             return self._sessions[session_id]
+
+    def _evict_if_needed(self, store: TaintStore) -> None:
+        while len(store.marks) > self._max_marks:
+            old, _mark = store.marks.popitem(last=False)
+            digest = value_hash(old)
+            store.hashes.pop(digest, None)
 
     def mark(
         self,
@@ -44,31 +77,35 @@ class SessionStore:
         if len(value) < self._min_length:
             return
         store = self._store_for(session_id)
-        store.marks.add(value)
         digest = value_hash(value)
-        store.hashes.add(digest)
-        if self._provenance_enabled:
-            existing = store.provenance.get(digest)
-            paths = json_paths or []
-            if existing:
-                merged_paths = sorted(set(existing.json_paths + paths))
-                store.provenance[digest] = TaintMark(
-                    value=value,
-                    value_hash=digest,
-                    json_paths=merged_paths,
-                    source_tool=existing.source_tool or source_tool,
-                    source_upstream=existing.source_upstream or source_upstream,
-                    source_method=existing.source_method or source_method,
-                )
-            else:
-                store.provenance[digest] = TaintMark(
-                    value=value,
-                    value_hash=digest,
-                    json_paths=paths,
-                    source_tool=source_tool,
-                    source_upstream=source_upstream,
-                    source_method=source_method,
-                )
+        existing = store.marks.get(value)
+        paths = json_paths or []
+        if existing is not None:
+            merged_paths = sorted(set(existing.json_paths + paths))
+            mark = TaintMark(
+                value=value,
+                value_hash=digest,
+                json_paths=merged_paths,
+                source_tool=existing.source_tool or source_tool,
+                source_upstream=existing.source_upstream or source_upstream,
+                source_method=existing.source_method or source_method,
+            )
+        elif self._provenance_enabled:
+            mark = TaintMark(
+                value=value,
+                value_hash=digest,
+                json_paths=paths,
+                source_tool=source_tool,
+                source_upstream=source_upstream,
+                source_method=source_method,
+            )
+        else:
+            mark = TaintMark(value=value, value_hash=digest, json_paths=paths)
+        if value in store.marks:
+            store.marks.move_to_end(value)
+        store.marks[value] = mark
+        store.hashes[digest] = value
+        self._evict_if_needed(store)
 
     def mark_from_hits(
         self,
@@ -99,21 +136,50 @@ class SessionStore:
                 source_method=source_method,
             )
 
+    def _touch(self, store: TaintStore, value: str) -> None:
+        if value in store.marks:
+            store.marks.move_to_end(value)
+
+    def _match_one(self, value: str, haystack: str) -> bool:
+        if value in haystack:
+            return True
+        n = self._partial_length
+        if n > 0 and len(value) >= n:
+            if value[:n] in haystack or value[-n:] in haystack:
+                return True
+        chunk = self._min_chunk_length
+        if chunk > 0 and len(value) > chunk:
+            for i in range(0, len(value) - chunk + 1):
+                piece = value[i : i + chunk]
+                if piece in haystack:
+                    return True
+        return False
+
     def check(self, session_id: str, text: str) -> str | None:
         store = self._store_for(session_id)
-        for value in store.marks:
-            if value in text:
+        if not store.marks:
+            return None
+        haystack = expand_text(text, depth=self._decode_depth)
+        for value in list(store.marks.keys()):
+            if self._match_one(value, haystack):
+                self._touch(store, value)
                 return value
         return None
 
     def provenance_for_leak(self, session_id: str, leaked_value: str) -> TaintMark | None:
         store = self._store_for(session_id)
+        mark = store.marks.get(leaked_value)
+        if mark is not None:
+            return mark
         digest = value_hash(leaked_value)
-        return store.provenance.get(digest)
+        mapped = store.hashes.get(digest)
+        if mapped:
+            return store.marks.get(mapped)
+        return None
 
     def list_marks(self, session_id: str) -> list[TaintMark]:
         store = self._store_for(session_id)
-        return list(store.provenance.values())
+        return [m for m in store.marks.values() if m is not None]
 
     def mark_count(self, session_id: str) -> int:
         store = self._store_for(session_id)
@@ -125,7 +191,6 @@ class SessionStore:
                 self._sessions.clear()
                 self._process_store.marks.clear()
                 self._process_store.hashes.clear()
-                self._process_store.provenance.clear()
             elif session_id in self._sessions:
                 del self._sessions[session_id]
 

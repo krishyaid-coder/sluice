@@ -73,11 +73,16 @@ def create_app(pipeline: Pipeline, router: Router, cfg: SluiceConfig | None = No
             raise HTTPException(status_code=502, detail="Upstream MCP server unreachable")
 
         resp_raw = json.dumps(upstream_response.model_dump(exclude_none=True))
+        req_tool = None
+        if rpc.method == "tools/call" and rpc.params:
+            name = rpc.params.get("name")
+            req_tool = name if isinstance(name, str) else None
         clean_resp, resp_violation = await pipeline.inspect_response(
             resp_raw,
             session_id=session_id,
             upstream=resolved,
             method=rpc.method,
+            tool=req_tool,
             client_ip=client_ip,
         )
 

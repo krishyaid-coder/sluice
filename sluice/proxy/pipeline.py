@@ -6,13 +6,16 @@ from typing import TYPE_CHECKING
 
 import structlog
 
+from sluice.audit import benign
 from sluice.audit.preview import safe_preview
 from sluice.detectors import supply_chain
 from sluice.detectors.base import Hit, ScanContext
+from sluice.policy.egress import check_egress
 from sluice.policy.engine import bootstrap_detectors, evaluate, resolve_action
 from sluice.proxy.models import AuditEvent, PolicyViolation
 from sluice.session import pseudonym as pseudonym_session
 from sluice.session import taint
+from sluice.session.provenance import value_hash
 
 if TYPE_CHECKING:
     from sluice.audit.sink import AuditSink
@@ -29,6 +32,8 @@ class Pipeline:
         taint.configure(cfg)
         pseudonym_session.configure(cfg)
         supply_chain.configure(cfg)
+        if cfg.audit.sink in ("sqlite", "both", "all"):
+            benign.configure(cfg.audit.sqlite.path)
 
     def _reverse_pseudonyms(
         self, raw: str, session_id: str
@@ -55,6 +60,8 @@ class Pipeline:
         for token in tokens:
             real = registry.lookup(token)
             if real is None:
+                unknown.append(token)
+            elif store.strict_emitted_reverse and not registry.is_emitted(token):
                 unknown.append(token)
             else:
                 substitutions.append((token, real))
@@ -136,11 +143,18 @@ class Pipeline:
         latency_us: int,
         client_ip: str | None = None,
         hits: list[Hit] | None = None,
-        extra_values: list[tuple[str, str]] | None = None,
+                extra_values: list[tuple[str, str]] | None = None,
     ) -> None:
         if not self._audit:
             return
         action = violation.action if violation else "pass"
+        hashes: list[str] = []
+        for hit in hits or []:
+            if hit.matched:
+                hashes.append(value_hash(hit.matched))
+        for _label, value in extra_values or []:
+            if value:
+                hashes.append(value_hash(value))
         await self._audit.write(
             AuditEvent(
                 session_id=session_id,
@@ -162,6 +176,7 @@ class Pipeline:
                 preset_source=violation.preset_source if violation else None,
                 client_ip=client_ip,
                 propagation=violation.propagation if violation else None,
+                value_hashes=list(dict.fromkeys(hashes)),
             )
         )
 
@@ -204,6 +219,23 @@ class Pipeline:
         # opted into pseudonymized round-trip; blocking the reversed real value
         # with taint would defeat the whole feature.
         skip_taint = reversed_count > 0
+        relay_block = check_egress(
+            self._cfg, raw=body_reversed, upstream_name=upstream, carrying_sensitive=False
+        )
+        if relay_block and relay_block.rule == "egress_relay":
+            latency = (time.perf_counter_ns() - start) // 1000
+            await self._audit_write(
+                session_id=session_id,
+                upstream=upstream,
+                direction="request",
+                raw=raw,
+                violation=relay_block,
+                latency_us=latency,
+                client_ip=client_ip,
+            )
+            log.warning("egress_relay_denied", upstream=upstream, session_id=session_id)
+            return body_reversed, relay_block
+
         leak = None if skip_taint else taint.check(session_id, body_reversed)
         if leak:
             edge = taint.propagation_edge_for_leak(
@@ -238,7 +270,17 @@ class Pipeline:
                 label="cross-tool leak",
                 severity="critical",
             )
-            resolved = resolve_action([synthetic_hit], self._cfg, upstream, tool)
+            mark = taint.provenance_for_leak(session_id, leak)
+            source_tool = mark.source_tool if mark else None
+            source_upstream = mark.source_upstream if mark else None
+            resolved = resolve_action(
+                [synthetic_hit],
+                self._cfg,
+                upstream,
+                tool,
+                source_tool=source_tool,
+                source_upstream=source_upstream,
+            )
             if resolved is None or resolved.rule_detector == "default":
                 action = "block"
             elif resolved.action == "redact":
@@ -264,7 +306,18 @@ class Pipeline:
                 action=action,
                 detectors=["taint_leak"],
                 propagation=propagation,
+                preset_source=resolved.preset_source if resolved else None,
             )
+            if action != "block":
+                ident_block = check_egress(
+                    self._cfg,
+                    raw=body_reversed,
+                    upstream_name=upstream,
+                    carrying_sensitive=True,
+                )
+                if ident_block:
+                    ident_block.propagation = propagation
+                    violation = ident_block
             latency = (time.perf_counter_ns() - start) // 1000
             await self._audit_write(
                 session_id=session_id,
@@ -276,10 +329,21 @@ class Pipeline:
                 client_ip=client_ip,
                 extra_values=[("taint_leak", leak)],
             )
-            log.warning(f"taint_leak_{action}", upstream=upstream, session_id=session_id)
+            log.warning(f"{violation.rule}_{violation.action}", upstream=upstream, session_id=session_id)
             return body_reversed, violation
 
         body, violation, hits = evaluate(body_reversed, context, self._cfg)
+        sensitive = bool(hits) or bool(taint.list_marks(session_id) and taint.check(session_id, body))
+        if not (violation and violation.action == "block"):
+            ident_block = check_egress(
+                self._cfg,
+                raw=body,
+                upstream_name=upstream,
+                carrying_sensitive=sensitive or bool(hits),
+            )
+            if ident_block:
+                violation = ident_block
+                body = body_reversed
         latency = (time.perf_counter_ns() - start) // 1000
         await self._audit_write(
             session_id=session_id,
@@ -300,14 +364,16 @@ class Pipeline:
         session_id: str,
         upstream: str,
         method: str | None = None,
+        tool: str | None = None,
         client_ip: str | None = None,
     ) -> tuple[str, PolicyViolation | None]:
         start = time.perf_counter_ns()
-        tool = self._tool_from_raw(raw) if method == "tools/call" else None
+        if tool is None:
+            tool = self._tool_from_raw(raw) if method == "tools/call" else None
         context = ScanContext("response", method, tool, upstream, session_id)
 
         body, violation, hits = evaluate(raw, context, self._cfg)
-        if violation is None or violation.action in ("flag", "redact"):
+        if violation is None or violation.action in ("flag", "redact", "pseudonymize"):
             taint.mark_from_hits(
                 session_id,
                 [h.matched for h in hits],
@@ -316,6 +382,12 @@ class Pipeline:
                 source_upstream=upstream,
                 source_method=method,
             )
+
+        if violation is None or violation.action != "block":
+            registry = pseudonym_session.registry_for(session_id)
+            if registry is not None:
+                for token in pseudonym_session.find_pseudonym_tokens(body):
+                    registry.mark_emitted(token)
 
         latency = (time.perf_counter_ns() - start) // 1000
         await self._audit_write(

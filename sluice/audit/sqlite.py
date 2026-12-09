@@ -73,6 +73,7 @@ class SqliteSink(AuditSink):
             "preset_source": "ALTER TABLE events ADD COLUMN preset_source TEXT",
             "client_ip": "ALTER TABLE events ADD COLUMN client_ip TEXT",
             "propagation": "ALTER TABLE events ADD COLUMN propagation TEXT",
+            "value_hashes": "ALTER TABLE events ADD COLUMN value_hashes TEXT",
         }
         for col, sql in migrations.items():
             if col not in cols:
@@ -87,8 +88,8 @@ class SqliteSink(AuditSink):
             INSERT INTO events (
                 ts, session_id, upstream, direction, method, tool,
                 action, detectors, rule, redacted_preview, latency_us,
-                preset_source, client_ip, propagation
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                preset_source, client_ip, propagation, value_hashes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 now_ms,
@@ -105,6 +106,7 @@ class SqliteSink(AuditSink):
                 event.preset_source,
                 event.client_ip,
                 json.dumps(event.propagation) if event.propagation else None,
+                json.dumps(event.value_hashes) if event.value_hashes else None,
             ),
         )
         event_id = cursor.lastrowid
@@ -175,30 +177,18 @@ class SqliteSink(AuditSink):
 
         sql = (
             f"SELECT id, ts, session_id, upstream, direction, method, tool, action, "
-            f"detectors, rule, redacted_preview, latency_us, preset_source, client_ip, propagation "
+            f"detectors, rule, redacted_preview, latency_us, preset_source, client_ip, "
+            f"propagation, value_hashes "
             f"FROM events WHERE {' AND '.join(clauses)} ORDER BY ts DESC LIMIT ?"
         )
         params.append(filter.limit)
 
         async with db.execute(sql, params) as cursor:
             async for row in cursor:
-                yield AuditEvent(
-                    event_id=row[0],
-                    ts=row[1],
-                    session_id=row[2],
-                    upstream=row[3],
-                    direction=row[4],
-                    method=row[5],
-                    tool=row[6],
-                    action=row[7],
-                    detectors=json.loads(row[8] or "[]"),
-                    rule=row[9],
-                    redacted_preview=row[10],
-                    latency_us=row[11],
-                    preset_source=row[12],
-                    client_ip=row[13],
-                    propagation=json.loads(row[14]) if row[14] else None,
-                )
+                event = self._row_to_event(row)
+                if filter.detector and filter.detector not in event.detectors:
+                    continue
+                yield event
 
     async def stats_last_24h(self) -> dict[str, object]:
         db = await self._conn()
@@ -270,7 +260,7 @@ class SqliteSink(AuditSink):
             """
             SELECT id, ts, session_id, upstream, direction, method, tool, action,
                    detectors, rule, redacted_preview, latency_us, preset_source,
-                   client_ip, propagation
+                   client_ip, propagation, value_hashes
             FROM events
             WHERE session_id = ?
             ORDER BY ts ASC, id ASC
@@ -278,26 +268,46 @@ class SqliteSink(AuditSink):
             (session_id,),
         ) as cursor:
             async for row in cursor:
-                rows.append(
-                    AuditEvent(
-                        event_id=row[0],
-                        ts=row[1],
-                        session_id=row[2],
-                        upstream=row[3],
-                        direction=row[4],
-                        method=row[5],
-                        tool=row[6],
-                        action=row[7],
-                        detectors=json.loads(row[8] or "[]"),
-                        rule=row[9],
-                        redacted_preview=row[10],
-                        latency_us=row[11],
-                        preset_source=row[12],
-                        client_ip=row[13],
-                        propagation=json.loads(row[14]) if row[14] else None,
-                    )
-                )
+                rows.append(self._row_to_event(row))
         return rows
+
+    async def event_by_id(self, event_id: int) -> AuditEvent | None:
+        db = await self._conn()
+        async with db.execute(
+            """
+            SELECT id, ts, session_id, upstream, direction, method, tool, action,
+                   detectors, rule, redacted_preview, latency_us, preset_source,
+                   client_ip, propagation, value_hashes
+            FROM events WHERE id = ?
+            """,
+            (event_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if row is None:
+            return None
+        return self._row_to_event(row)
+
+    @staticmethod
+    def _row_to_event(row: tuple) -> AuditEvent:
+        value_hashes_raw = row[15] if len(row) > 15 else None
+        return AuditEvent(
+            event_id=row[0],
+            ts=row[1],
+            session_id=row[2],
+            upstream=row[3],
+            direction=row[4],
+            method=row[5],
+            tool=row[6],
+            action=row[7],
+            detectors=json.loads(row[8] or "[]"),
+            rule=row[9],
+            redacted_preview=row[10],
+            latency_us=row[11],
+            preset_source=row[12],
+            client_ip=row[13],
+            propagation=json.loads(row[14]) if row[14] else None,
+            value_hashes=json.loads(value_hashes_raw) if value_hashes_raw else [],
+        )
 
     async def close(self) -> None:
         if self._db:

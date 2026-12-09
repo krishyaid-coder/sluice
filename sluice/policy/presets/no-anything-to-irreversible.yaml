@@ -1,0 +1,6 @@
+policy:
+  rules:
+    - detector: taint_leak
+      sink_tag: irreversible
+      action: block
+      preset_source: no-anything-to-irreversible

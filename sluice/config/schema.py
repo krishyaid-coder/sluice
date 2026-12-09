@@ -18,6 +18,7 @@ class UpstreamConfig(BaseModel):
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     headers: dict[str, str] = Field(default_factory=dict)
+    tool_tags: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("name")
     @classmethod
@@ -63,6 +64,8 @@ class PolicyRule(BaseModel):
     action: Literal["block", "redact", "pseudonymize", "flag", "pass"]
     upstream: str | None = None
     tool: str | None = None
+    source_tag: str | None = None
+    sink_tag: str | None = None
     preset_source: str | None = None
 
 
@@ -107,6 +110,10 @@ class TaintConfig(BaseModel):
     min_length: int = 12
     scope: Literal["session", "process"] = "session"
     provenance: bool = True
+    max_marks: int = 4096
+    min_chunk_length: int = 8
+    partial_length: int = 8
+    decode_depth: int = 2
 
 
 class PseudonymConfig(BaseModel):
@@ -125,10 +132,19 @@ class PseudonymConfig(BaseModel):
     # pseudonym-shaped token that is NOT in the session registry, block the
     # call rather than let something ambiguous through.
     fail_closed_on_reverse: bool = True
+    strict_emitted_reverse: bool = True
     # Prefix pattern used for the placeholder. TYPE_A style is human-readable.
     # Distinctive-enough uppercase-and-underscore shape reduces collision with
     # real content that might happen to contain the same token.
     scheme: Literal["type_alpha"] = "type_alpha"
+
+
+class EgressConfig(BaseModel):
+    """Allow real values out only to pinned sink identities; relays by target."""
+
+    enabled: bool = False
+    allow_identities: list[str] = Field(default_factory=list)
+    allow_targets: list[str] = Field(default_factory=list)
 
 
 class StreamableHttpConfig(BaseModel):
@@ -177,6 +193,7 @@ class SluiceConfig(BaseModel):
     detectors: DetectorsConfig = Field(default_factory=DetectorsConfig)
     policy: PolicyConfig = Field(default_factory=PolicyConfig)
     taint: TaintConfig = Field(default_factory=TaintConfig)
+    egress: EgressConfig = Field(default_factory=EgressConfig)
     pseudonym: PseudonymConfig = Field(default_factory=PseudonymConfig)
     transports: TransportsConfig = Field(default_factory=TransportsConfig)
     dashboard: DashboardConfig = Field(default_factory=DashboardConfig)

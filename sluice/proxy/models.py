@@ -42,3 +42,4 @@ class AuditEvent(BaseModel):
     propagation: list[dict[str, str | None]] | None = None
     event_id: int | None = None
     ts: int | None = None
+    value_hashes: list[str] = Field(default_factory=list)

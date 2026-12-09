@@ -1,0 +1,7 @@
+policy:
+  rules:
+    - detector: taint_leak
+      source_tag: read
+      sink_tag: public-write
+      action: block
+      preset_source: no-read-to-public-write
