@@ -286,7 +286,7 @@ p95 inspect           0.33 ms
 - Setup and validation: [docs/guide.md](docs/guide.md)
 - Architecture: [Architecture.md](Architecture.md)
 - Presets and tool tags: [docs/presets.md](docs/presets.md)
-- Release notes: [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md)
+- Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
 
 ## License
 
