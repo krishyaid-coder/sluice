@@ -140,7 +140,36 @@ class SessionStore:
         if value in store.marks:
             store.marks.move_to_end(value)
 
-    def _match_one(self, value: str, haystack: str) -> bool:
+    # Below this many marks the naive loop is faster than building a 4-gram
+    # index — the breakeven depends on haystack size but ~128 is a safe lower
+    # bound for realistic message sizes.
+    _NGRAM_FILTER_THRESHOLD = 128
+    _NGRAM_SIZE = 4
+
+    def _match_one(
+        self,
+        value: str,
+        haystack: str,
+        *,
+        haystack_grams: frozenset[str] | None = None,
+    ) -> bool:
+        # Early rejection: a mark longer than the haystack cannot be a substring
+        # and no suffix/prefix/chunk check will find it.
+        if len(value) > len(haystack):
+            return False
+
+        # Early rejection via 4-gram index: when the index is built, a value
+        # that shares no 4-gram with the haystack cannot substring-match. This
+        # is the cheap O(len(value)) filter that lets us skip the expensive
+        # substring + chunk work for values that have no chance.
+        if haystack_grams is not None and len(value) >= self._NGRAM_SIZE:
+            n = self._NGRAM_SIZE
+            if not any(
+                value[i : i + n] in haystack_grams
+                for i in range(len(value) - n + 1)
+            ):
+                return False
+
         if value in haystack:
             return True
         n = self._partial_length
@@ -155,13 +184,32 @@ class SessionStore:
                     return True
         return False
 
+    def _haystack_grams(self, haystack: str) -> frozenset[str] | None:
+        """Build the 4-gram set used for early rejection.
+
+        Returns None when the haystack is too short for the index to fire or
+        when there is nothing to filter against.
+        """
+        n = self._NGRAM_SIZE
+        if len(haystack) < n:
+            return None
+        return frozenset(
+            haystack[i : i + n] for i in range(len(haystack) - n + 1)
+        )
+
     def check(self, session_id: str, text: str) -> str | None:
         store = self._store_for(session_id)
         if not store.marks:
             return None
         haystack = expand_text(text, depth=self._decode_depth)
+        # Build the 4-gram index once per check when marks are numerous enough
+        # for the up-front O(len(haystack)) cost to pay back. Below the
+        # threshold the naive loop is cheaper than the index-build.
+        grams: frozenset[str] | None = None
+        if len(store.marks) >= self._NGRAM_FILTER_THRESHOLD:
+            grams = self._haystack_grams(haystack)
         for value in list(store.marks.keys()):
-            if self._match_one(value, haystack):
+            if self._match_one(value, haystack, haystack_grams=grams):
                 self._touch(store, value)
                 return value
         return None
