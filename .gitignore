@@ -24,6 +24,7 @@ config.yaml
 
 # Sluice runtime data
 .sluice/
+demo/dpolens/audit.db
 
 # macOS
 .DS_Store

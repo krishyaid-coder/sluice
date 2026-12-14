@@ -177,6 +177,7 @@ class Pipeline:
                 client_ip=client_ip,
                 propagation=violation.propagation if violation else None,
                 value_hashes=list(dict.fromkeys(hashes)),
+                cite=list(violation.cite) if violation and violation.cite else None,
             )
         )
 

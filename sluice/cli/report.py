@@ -14,11 +14,13 @@ from sluice.audit.report import (
     InvalidSessionId,
     SensitiveValue,
     SessionReport,
-    load_recent_reports,
-    load_session_report,
+    build_session_report,
     report_to_json_dict,
     sqlite_sink,
+    validate_session_id,
 )
+from sluice.compliance.citations import attach_citations
+from sluice.compliance.resolver import token_from_env
 from sluice.config.loader import find_config, load_config
 
 FormatName = Literal["human", "markdown", "json"]
@@ -152,6 +154,7 @@ def format_human(report: SessionReport) -> str:
         lines.append(f"Injections detected: {report.injections_detected}")
     else:
         lines.append("No injections detected in this session.")
+    _append_citations(lines, report)
     lines.append("")
     lines.append(f"Full detail: sluice logs --session {report.session_id}")
     return "\n".join(lines)
@@ -218,6 +221,7 @@ def format_markdown(report: SessionReport) -> str:
         lines.append(f"Injections detected: {report.injections_detected}")
     else:
         lines.append("No injections detected in this session.")
+    _append_citations(lines, report, markdown=True)
     lines.append("")
     lines.append(f"Full detail: `sluice logs --session {report.session_id}`")
     return "\n".join(lines)
@@ -232,6 +236,37 @@ def format_json(reports: list[SessionReport], as_array: bool) -> str:
     else:
         payload = []
     return json.dumps(payload, indent=2)
+
+
+def _append_citations(lines: list[str], report: SessionReport, *, markdown: bool = False) -> None:
+    block = report.citation_report
+    if block is None:
+        return
+    lines.append("")
+    if block.auth_note:
+        lines.append(block.auth_note)
+        lines.append("")
+    lines.append("### Citations" if markdown else "Citations")
+    if markdown:
+        lines.append("")
+    for item in block.events:
+        lines.append(f"  {item.action}: {item.rule}  (as of {item.as_of})")
+        for line in item.lines:
+            if line.text:
+                version = f"  (version {line.version_label})" if line.version_label else ""
+                lines.append(f"    {line.key}{version}")
+                for paragraph in line.text.splitlines():
+                    lines.append(f"      {paragraph}")
+            else:
+                lines.append(f"    {line.key}  [unresolved: {line.reason}]")
+    lines.append("")
+    total = block.resolved + block.unresolved
+    lines.append(f"Citations resolved: {block.resolved} / {total}")
+    if block.unresolved:
+        reasons = ", ".join(f"{reason}: {count}" for reason, count in sorted(block.reasons.items()))
+        lines.append(f"Citations unresolved: {block.unresolved} ({reasons})")
+    if block.hint:
+        lines.append(block.hint)
 
 
 def render(reports: list[SessionReport], fmt: FormatName, as_array: bool) -> str:
@@ -282,11 +317,26 @@ def report_cmd(
         typer.echo("No audit sink configured", err=True)
         raise typer.Exit(1)
 
+    async def _one(session_id: str) -> SessionReport:
+        session_id = validate_session_id(session_id)
+        events = await sink.events_for_session(session_id)
+        built = build_session_report(session_id, events)
+        await attach_citations(
+            built,
+            events,
+            enabled=cfg.compliance.enabled,
+            url=cfg.compliance.dpolens_url,
+            token=token_from_env(cfg.compliance.dpolens_token_env) if cfg.compliance.enabled else None,
+            token_env=cfg.compliance.dpolens_token_env,
+        )
+        return built
+
     async def _run() -> list[SessionReport]:
         try:
             if session is not None:
-                return [await load_session_report(sink, session)]
-            return await load_recent_reports(sink, last)
+                return [await _one(session)]
+            ids = await sink.recent_session_ids(last)
+            return [await _one(session_id) for session_id in ids]
         finally:
             await sink.close()
             if audit is not None:

@@ -32,6 +32,7 @@ class ResolvedAction:
     rule_detector: str
     preset_source: str | None
     hits: list[Hit]
+    cite: tuple[str, ...] = ()
 
 
 def _enabled_categories(cfg: SluiceConfig) -> set[str]:
@@ -113,6 +114,7 @@ def resolve_action(
                 rule_detector=rule.detector,
                 preset_source=rule.preset_source,
                 hits=matching,
+                cite=tuple(rule.cite),
             )
 
     return ResolvedAction(
@@ -137,6 +139,7 @@ def evaluate(
     if resolved is None:
         return raw, None, []
 
+    cite = list(resolved.cite)
     if resolved.action == "block":
         primary = resolved.hits[0]
         log.warning(
@@ -151,6 +154,7 @@ def evaluate(
             action="block",
             detectors=[h.detector_id for h in resolved.hits],
             preset_source=resolved.preset_source,
+            cite=cite,
         ), hits
 
     if resolved.action == "redact":
@@ -172,6 +176,7 @@ def evaluate(
             action="redact",
             detectors=[h.detector_id for h in hits],
             preset_source=resolved.preset_source,
+            cite=cite,
         ), hits
 
     if resolved.action == "pseudonymize":
@@ -196,6 +201,7 @@ def evaluate(
                 action="flag",
                 detectors=[h.detector_id for h in hits],
                 preset_source=resolved.preset_source,
+                cite=cite,
             ), hits
 
         # Response direction: PII hits get a stable per-session pseudonym;
@@ -236,6 +242,7 @@ def evaluate(
             action="pseudonymize",
             detectors=[h.detector_id for h in hits],
             preset_source=resolved.preset_source,
+            cite=cite,
         ), hits
 
     if resolved.action == "flag":
@@ -246,6 +253,7 @@ def evaluate(
             action="flag",
             detectors=[h.detector_id for h in hits],
             preset_source=resolved.preset_source,
+            cite=cite,
         ), hits
 
     return raw, None, hits

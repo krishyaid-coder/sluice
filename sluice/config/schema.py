@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+# DPOLens canonical keys are colon-separated segments, for example
+# ``sample-data-protection:6.1`` and ``gdpr:art-32:para-1:pt-a``.
+_CITE_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?::[A-Za-z0-9][A-Za-z0-9._-]*)+$")
+_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class ProxyConfig(BaseModel):
@@ -67,6 +73,24 @@ class PolicyRule(BaseModel):
     source_tag: str | None = None
     sink_tag: str | None = None
     preset_source: str | None = None
+    # DPOLens canonical keys stored on the audit row when this rule fires.
+    # Text is fetched later, by ``sluice report``, not on the block path.
+    cite: list[str] = Field(default_factory=list)
+
+    @field_validator("cite")
+    @classmethod
+    def valid_cite_keys(cls, keys: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for key in keys:
+            if not isinstance(key, str) or _CITE_KEY.fullmatch(key) is None:
+                raise ValueError(
+                    f"cite key {key!r} is not a DPOLens canonical key. "
+                    "Use colon-separated segments such as "
+                    "'sample-data-protection:6.1' or 'gdpr:art-32:para-1:pt-a'."
+                )
+            if key not in cleaned:
+                cleaned.append(key)
+        return cleaned
 
 
 _TAINT_RULE_PATTERNS = frozenset({"taint_leak", "taint.*", "taint_*"})
@@ -184,6 +208,33 @@ class LoggingConfig(BaseModel):
     format: Literal["json", "console"] = "json"
 
 
+class ComplianceConfig(BaseModel):
+    """Optional DPOLens lookups. Off unless a config turns it on.
+
+    The block path never reads this for network calls. ``sluice report`` does,
+    and only then. The API token is the value of ``dpolens_token_env``, not a
+    string in this file.
+    """
+
+    enabled: bool = False
+    dpolens_url: str = "http://localhost:8080"
+    dpolens_token_env: str = "DPOLENS_TOKEN"
+
+    @model_validator(mode="after")
+    def check_when_enabled(self) -> ComplianceConfig:
+        if not self.enabled:
+            return self
+        url = self.dpolens_url.strip().rstrip("/")
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("compliance.dpolens_url must start with http:// or https://")
+        if _ENV_NAME.fullmatch(self.dpolens_token_env) is None:
+            raise ValueError(
+                "compliance.dpolens_token_env must be an environment variable name"
+            )
+        self.dpolens_url = url
+        return self
+
+
 class SluiceConfig(BaseModel):
     version: int = 1
     include: list[str] = Field(default_factory=list)
@@ -200,6 +251,7 @@ class SluiceConfig(BaseModel):
     otel: OtelConfig = Field(default_factory=OtelConfig)
     audit: AuditConfig = Field(default_factory=AuditConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
+    compliance: ComplianceConfig = Field(default_factory=ComplianceConfig)
 
     @field_validator("upstreams")
     @classmethod

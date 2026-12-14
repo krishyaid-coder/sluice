@@ -9,6 +9,7 @@ from typing import Any
 from sluice.audit.sink import AuditSink
 from sluice.audit.sqlite import SqliteSink
 from sluice.audit.stdout import ChainedSink
+from sluice.compliance.view import CitationReport
 from sluice.proxy.models import AuditEvent
 from sluice.session.provenance import extract_string_paths, parse_json_safe, value_hash
 
@@ -73,6 +74,7 @@ class SessionReport:
     detectors_fired: dict[str, int] = field(default_factory=dict)
     injections_detected: int = 0
     empty: bool = False
+    citation_report: CitationReport | None = None
 
 
 def validate_session_id(session_id: str) -> str:
@@ -279,7 +281,7 @@ def report_to_json_dict(report: SessionReport) -> dict[str, Any]:
             }
         values.append(entry)
 
-    return {
+    payload = {
         "session_id": report.session_id,
         "started_at": report.started_at,
         "ended_at": report.ended_at,
@@ -300,3 +302,30 @@ def report_to_json_dict(report: SessionReport) -> dict[str, Any]:
         "detectors_fired": dict(report.detectors_fired),
         "injections_detected": report.injections_detected,
     }
+    if report.citation_report is not None:
+        block = report.citation_report
+        payload["citations"] = {
+            "resolved": block.resolved,
+            "unresolved": block.unresolved,
+            "reasons": dict(block.reasons),
+            "auth_note": block.auth_note,
+            "hint": block.hint,
+            "events": [
+                {
+                    "action": item.action,
+                    "rule": item.rule,
+                    "as_of": item.as_of,
+                    "lines": [
+                        {
+                            "key": line.key,
+                            "text": line.text,
+                            "reason": line.reason,
+                            "version_label": line.version_label,
+                        }
+                        for line in item.lines
+                    ],
+                }
+                for item in block.events
+            ],
+        }
+    return payload

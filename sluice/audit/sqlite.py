@@ -14,6 +14,16 @@ from sluice.session.provenance import PropagationEdge
 
 log = structlog.get_logger()
 
+
+def _cite_from_row(raw: str | None) -> list[str] | None:
+    if not raw:
+        return None
+    parsed = json.loads(raw)
+    if not isinstance(parsed, list):
+        return None
+    keys = [item for item in parsed if isinstance(item, str) and item]
+    return keys or None
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,6 +84,7 @@ class SqliteSink(AuditSink):
             "client_ip": "ALTER TABLE events ADD COLUMN client_ip TEXT",
             "propagation": "ALTER TABLE events ADD COLUMN propagation TEXT",
             "value_hashes": "ALTER TABLE events ADD COLUMN value_hashes TEXT",
+            "cite": "ALTER TABLE events ADD COLUMN cite TEXT",
         }
         for col, sql in migrations.items():
             if col not in cols:
@@ -88,8 +99,8 @@ class SqliteSink(AuditSink):
             INSERT INTO events (
                 ts, session_id, upstream, direction, method, tool,
                 action, detectors, rule, redacted_preview, latency_us,
-                preset_source, client_ip, propagation, value_hashes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                preset_source, client_ip, propagation, value_hashes, cite
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 now_ms,
@@ -107,6 +118,7 @@ class SqliteSink(AuditSink):
                 event.client_ip,
                 json.dumps(event.propagation) if event.propagation else None,
                 json.dumps(event.value_hashes) if event.value_hashes else None,
+                json.dumps(event.cite) if event.cite else None,
             ),
         )
         event_id = cursor.lastrowid
@@ -178,7 +190,7 @@ class SqliteSink(AuditSink):
         sql = (
             f"SELECT id, ts, session_id, upstream, direction, method, tool, action, "
             f"detectors, rule, redacted_preview, latency_us, preset_source, client_ip, "
-            f"propagation, value_hashes "
+            f"propagation, value_hashes, cite "
             f"FROM events WHERE {' AND '.join(clauses)} ORDER BY ts DESC LIMIT ?"
         )
         params.append(filter.limit)
@@ -260,7 +272,7 @@ class SqliteSink(AuditSink):
             """
             SELECT id, ts, session_id, upstream, direction, method, tool, action,
                    detectors, rule, redacted_preview, latency_us, preset_source,
-                   client_ip, propagation, value_hashes
+                   client_ip, propagation, value_hashes, cite
             FROM events
             WHERE session_id = ?
             ORDER BY ts ASC, id ASC
@@ -277,7 +289,7 @@ class SqliteSink(AuditSink):
             """
             SELECT id, ts, session_id, upstream, direction, method, tool, action,
                    detectors, rule, redacted_preview, latency_us, preset_source,
-                   client_ip, propagation, value_hashes
+                   client_ip, propagation, value_hashes, cite
             FROM events WHERE id = ?
             """,
             (event_id,),
@@ -307,6 +319,7 @@ class SqliteSink(AuditSink):
             client_ip=row[13],
             propagation=json.loads(row[14]) if row[14] else None,
             value_hashes=json.loads(value_hashes_raw) if value_hashes_raw else [],
+            cite=_cite_from_row(row[16] if len(row) > 16 else None),
         )
 
     async def close(self) -> None:

@@ -179,6 +179,26 @@ egress:
   allow_targets: ["https://hooks.example.com"]
 ```
 
+### Citations
+
+A rule can name DPOLens clause keys. The block stores those keys and nothing else. `sluice report` fetches the text later, as of the block's date, when `compliance.enabled` is true. The API token is read from the environment variable named by `compliance.dpolens_token_env` (default `DPOLENS_TOKEN`). With compliance left off, reports look the same as they do today.
+
+```yaml
+policy:
+  rules:
+    - detector: pii.email
+      action: block
+      cite:
+        - sample-data-protection:6.1
+        - gdpr:art-32:para-1:pt-a
+compliance:
+  enabled: true
+  dpolens_url: http://localhost:8080
+  dpolens_token_env: DPOLENS_TOKEN
+```
+
+See [demo/dpolens/README.md](demo/dpolens/README.md).
+
 Include bundled presets with `include: [preset:filesystem]`. `sluice presets list|show|apply` manages them.
 
 Source/sink presets tag tools as `read`, `internal-write`, `public-write`, or `irreversible`. Example: `preset:no-read-to-public-write` blocks a taint leak from a read tool into Slack, email, or GitHub. Per-upstream `tool_tags` override the catalog. See [docs/presets.md](docs/presets.md).

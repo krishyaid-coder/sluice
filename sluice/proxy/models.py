@@ -24,6 +24,7 @@ class PolicyViolation(BaseModel):
     detectors: list[str] = Field(default_factory=list)
     preset_source: str | None = None
     propagation: list[dict[str, str | None]] | None = None
+    cite: list[str] = Field(default_factory=list)
 
 
 class AuditEvent(BaseModel):
@@ -43,3 +44,4 @@ class AuditEvent(BaseModel):
     event_id: int | None = None
     ts: int | None = None
     value_hashes: list[str] = Field(default_factory=list)
+    cite: list[str] | None = None
