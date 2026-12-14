@@ -1,0 +1,21 @@
+version: 1
+upstreams:
+  - name: demo
+    transport: http
+    url: http://127.0.0.1:9
+policy:
+  rules:
+    - detector: pii.email
+      action: block
+      cite:
+        - sample-data-protection:6.1
+        - gdpr:art-32:para-1:pt-a
+audit:
+  sink: sqlite
+  sqlite:
+    path: demo/dpolens/audit.db
+    retention_days: 30
+compliance:
+  enabled: true
+  dpolens_url: http://localhost:8080
+  dpolens_token_env: DPOLENS_TOKEN

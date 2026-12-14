@@ -19,6 +19,7 @@ UnresolvedReason = Literal[
     "unauthorized",
     "missing_token",
     "rate_limited",
+    "disabled",
     "error",
 ]
 

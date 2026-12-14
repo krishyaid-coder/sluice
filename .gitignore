@@ -19,8 +19,9 @@ env/
 .coverage
 htmlcov/
 
-# Config (contains secrets/URLs)
-config.yaml
+# Local config at the repo root (contains secrets/URLs).
+# demo/dpolens/config.yaml is a sample and stays tracked.
+/config.yaml
 
 # Sluice runtime data
 .sluice/
