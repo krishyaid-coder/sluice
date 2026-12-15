@@ -43,3 +43,6 @@ class AuditEvent(BaseModel):
     event_id: int | None = None
     ts: int | None = None
     value_hashes: list[str] = Field(default_factory=list)
+    # Receipt extract echoed from ``_adap``. Null when the call carried none.
+    # ``verified`` is a bool or the string "unverified", so values are not all strings.
+    adap: dict[str, Any] | None = None
