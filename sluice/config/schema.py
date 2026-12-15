@@ -67,6 +67,17 @@ class DetectorsConfig(BaseModel):
     supply_chain: SupplyChainDetectorConfig = Field(default_factory=SupplyChainDetectorConfig)
 
 
+class PolicyMatch(BaseModel):
+    """Optional identity constraints. Absent fields match any caller.
+
+    A rule with either field set fires only when the call's ``_adap`` block
+    carries the same value. A rule with no ``match`` block is unchanged.
+    """
+
+    principal_id: str | None = None
+    agent_role: str | None = None
+
+
 class PolicyRule(BaseModel):
     detector: str
     action: Literal["block", "redact", "pseudonymize", "flag", "pass"]
@@ -75,6 +86,7 @@ class PolicyRule(BaseModel):
     source_tag: str | None = None
     sink_tag: str | None = None
     preset_source: str | None = None
+    match: PolicyMatch | None = None
     # DPOLens canonical keys stored on the audit row when this rule fires.
     # Text is fetched later, by ``sluice report``, not on the block path.
     cite: list[str] = Field(default_factory=list)
@@ -278,6 +290,61 @@ class ComplianceConfig(BaseModel):
         return self
 
 
+class AdapConfig(BaseModel):
+    """Optional authority-receipt binding. Off unless a deployment turns it on.
+
+    Verification is a chain of checks, in order. First the signature over the
+    canonical receipt body. Then ``decision == ALLOW``. Then that the receipt
+    ``intent_hash`` is a canonical hash of the call payload. Then that the
+    ``_adap`` extract echoed on the request matches the fields inside the
+    signed receipt. A failure at any step either blocks (``fail_closed_on_verify``)
+    or downgrades to ``verified = "unverified"`` with a ``verify_reason``.
+
+    ``trusted_hop_header`` locks the proxy to calls routed through the authority
+    gate. When set, every request must carry that header with the value in
+    ``trusted_hop_secret_env``, else the call is refused before policy runs.
+    """
+
+    enabled: bool = False
+    verify_signatures: bool = False
+    public_key_path: str | None = None
+    fail_closed_on_verify: bool = False
+    # Reject receipts whose ``decision`` field is not ``ALLOW``. On by default
+    # when verification is on; a signed DENY receipt should never reach a tool.
+    require_allow: bool = True
+    # Reject receipts whose ``intent_hash`` does not match the canonical hash of
+    # the call payload the authority actually authorized.
+    bind_intent_hash: bool = True
+    # Header + env-var pair proving the call came through the authority hop.
+    trusted_hop_header: str | None = None
+    trusted_hop_secret_env: str | None = None
+
+    @model_validator(mode="after")
+    def public_key_required_when_verifying(self) -> AdapConfig:
+        if self.verify_signatures:
+            if not self.public_key_path:
+                raise ValueError(
+                    "adap.public_key_path is required when adap.verify_signatures is true"
+                )
+            from sluice.adap.verifier import load_public_key
+
+            try:
+                load_public_key(self.public_key_path)
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
+        if (self.trusted_hop_header is None) != (self.trusted_hop_secret_env is None):
+            raise ValueError(
+                "adap.trusted_hop_header and adap.trusted_hop_secret_env must be set together"
+            )
+        if self.trusted_hop_secret_env is not None and _ENV_NAME.fullmatch(
+            self.trusted_hop_secret_env
+        ) is None:
+            raise ValueError(
+                "adap.trusted_hop_secret_env must be an environment variable name"
+            )
+        return self
+
+
 class SluiceConfig(BaseModel):
     version: int = 1
     include: list[str] = Field(default_factory=list)
@@ -295,6 +362,7 @@ class SluiceConfig(BaseModel):
     audit: AuditConfig = Field(default_factory=AuditConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     compliance: ComplianceConfig = Field(default_factory=ComplianceConfig)
+    adap: AdapConfig = Field(default_factory=AdapConfig)
 
     @field_validator("upstreams")
     @classmethod
