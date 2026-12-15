@@ -72,6 +72,8 @@ class SessionReport:
     sensitive_values: list[SensitiveValue] = field(default_factory=list)
     detectors_fired: dict[str, int] = field(default_factory=dict)
     injections_detected: int = 0
+    receipt_ids: list[str] = field(default_factory=list)
+    adap_events: list[dict[str, Any]] = field(default_factory=list)
     empty: bool = False
 
 
@@ -171,6 +173,9 @@ def build_session_report(session_id: str, events: list[AuditEvent]) -> SessionRe
     requests = 0
     detector_counts: Counter[str] = Counter()
     injections = 0
+    receipt_ids: list[str] = []
+    adap_events: list[dict[str, Any]] = []
+    seen_receipts: set[str] = set()
 
     by_hash: dict[str, list[AuditEvent]] = {}
     hash_order: list[str] = []
@@ -178,6 +183,11 @@ def build_session_report(session_id: str, events: list[AuditEvent]) -> SessionRe
     for event in events:
         if event.direction == "request":
             requests += 1
+        receipt_id = (event.adap or {}).get("receipt_id")
+        if receipt_id and receipt_id not in seen_receipts:
+            seen_receipts.add(receipt_id)
+            receipt_ids.append(receipt_id)
+            adap_events.append(dict(event.adap or {}))
         if event.action == "block":
             actions.blocked += 1
         elif event.action == "redact":
@@ -237,6 +247,8 @@ def build_session_report(session_id: str, events: list[AuditEvent]) -> SessionRe
         sensitive_values=sensitive,
         detectors_fired=detectors,
         injections_detected=injections,
+        receipt_ids=receipt_ids,
+        adap_events=adap_events,
         empty=False,
     )
 
@@ -253,6 +265,26 @@ async def load_recent_reports(sink: SqliteSink, last: int) -> list[SessionReport
     for session_id in ids:
         reports.append(await load_session_report(sink, session_id))
     return reports
+
+
+def _adap_summary(report: SessionReport) -> dict[str, Any] | None:
+    events = report.adap_events
+    if not events:
+        return None
+    unverified: dict[str, int] = {}
+    verified = 0
+    for item in events:
+        if item.get("verified") is True:
+            verified += 1
+        elif item.get("verified") == "unverified":
+            reason = str(item.get("verify_reason") or "unspecified")
+            unverified[reason] = unverified.get(reason, 0) + 1
+    return {
+        "observed": len(events),
+        "verified": verified,
+        "unverified": sum(unverified.values()),
+        "unverified_reasons": unverified,
+    }
 
 
 def report_to_json_dict(report: SessionReport) -> dict[str, Any]:
@@ -299,4 +331,6 @@ def report_to_json_dict(report: SessionReport) -> dict[str, Any]:
         "sensitive_values": values,
         "detectors_fired": dict(report.detectors_fired),
         "injections_detected": report.injections_detected,
+        "receipt_ids": list(report.receipt_ids),
+        "adap": _adap_summary(report),
     }
