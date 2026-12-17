@@ -1,35 +1,40 @@
 {% extends "base.html" %}
 {% block body %}
-<h1>Traffic</h1>
-<p class="lead">How many tool calls ran, how they ended, and cheap signs of unused work. This is not a score for “useful to the model.”</p>
-{% if report %}
-<section class="kpis">
-  <div class="kpi"><div class="n">{{ report.traffic.tool_calls }}</div><div class="l">Tool calls</div></div>
-  <div class="kpi"><div class="n">{{ report.traffic.blocked }}</div><div class="l">Blocked</div></div>
-  <div class="kpi"><div class="n">{{ report.traffic.tool_errors }}</div><div class="l">Tool errors</div></div>
-  <div class="kpi"><div class="n">{{ report.traffic.retries }}</div><div class="l">Immediate retries</div></div>
-  <div class="kpi"><div class="n">{{ report.traffic.orphan_reads }}</div><div class="l">Orphan reads</div></div>
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-tag">Traffic</div>
+    <h2 class="sec-title">Counts, not usefulness.</h2>
+    <div class="sec-cite">Latest session</div>
+  </div>
+  {% if report %}
+  <section class="kpis">
+    <div class="kpi"><div class="n">{{ report.traffic.tool_calls }}</div><div class="l">Tool calls</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.blocked }}</div><div class="l">Blocked</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.tool_errors }}</div><div class="l">Tool errors</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.retries }}</div><div class="l">Immediate retries</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.orphan_reads }}</div><div class="l">Orphan reads</div></div>
+  </section>
+  <p class="muted">Session {{ report.session_id }}</p>
+  <table>
+    <thead>
+      <tr><th>Tool</th><th>Calls</th><th>Blocked</th><th>Tool errors</th><th>Retries</th></tr>
+    </thead>
+    <tbody>
+      {% for row in report.traffic.by_tool %}
+      <tr>
+        <td>{{ row.tool }}</td>
+        <td>{{ row.calls }}</td>
+        <td>{{ row.blocked }}</td>
+        <td>{{ row.tool_errors }}</td>
+        <td>{{ row.retries }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">No tool calls in this session.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No session in the audit log yet.</p>
+  {% endif %}
 </section>
-<p class="muted">Session {{ report.session_id }}</p>
-<table>
-  <thead>
-    <tr><th>Tool</th><th>Calls</th><th>Blocked</th><th>Tool errors</th><th>Retries</th></tr>
-  </thead>
-  <tbody>
-    {% for row in report.traffic.by_tool %}
-    <tr>
-      <td>{{ row.tool }}</td>
-      <td>{{ row.calls }}</td>
-      <td>{{ row.blocked }}</td>
-      <td>{{ row.tool_errors }}</td>
-      <td>{{ row.retries }}</td>
-    </tr>
-    {% else %}
-    <tr><td colspan="5" class="muted">No tool calls in this session.</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p class="muted">No session in the audit log yet.</p>
-{% endif %}
 {% endblock %}

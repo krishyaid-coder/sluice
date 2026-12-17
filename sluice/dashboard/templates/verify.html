@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="auth-split">
+  {% include "_auth_intro.html" %}
+  <div class="auth-panel">
+    <p class="gate-kicker">Verify</p>
+    <h2>{% if local_code %}Your code.{% else %}Enter the code.{% endif %}</h2>
+    <p class="gate-lead">
+      {% if mailer_real %}
+        Six digits, sent to <span class="gate-email">{{ email }}</span>.
+      {% elif local_code %}
+        Shown here because this gate is local and mail is off. For <span class="gate-email">{{ email }}</span>.
+      {% else %}
+        Six digits for <span class="gate-email">{{ email }}</span>. Check the <code>sluice serve</code> terminal.
+      {% endif %}
+    </p>
+
+    {% if local_code %}
+    <div class="fresh-token" style="margin-bottom:20px;">
+      <div class="fresh-label">Local code · this machine is the inbox</div>
+      <div class="fresh-value" id="localCode">{{ local_code[:3] }} {{ local_code[3:] }}</div>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{{ mount }}/verify" class="form-card">
+      <input type="hidden" name="email" value="{{ email }}">
+      <label class="form-label" for="code">Code</label>
+      <input class="form-input form-code" type="text" name="code" id="code"
+             inputmode="numeric" pattern="[0-9 \-]*" maxlength="9"
+             placeholder="000000" required autofocus autocomplete="one-time-code"
+             value="{% if local_code %}{{ local_code[:3] }} {{ local_code[3:] }}{% endif %}">
+
+      {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+
+      <button class="form-submit" type="submit">Sign in</button>
+      <p class="form-note">
+        Did not get it? <a href="{{ mount }}/signin">Start again</a>.
+      </p>
+    </form>
+  </div>
+</section>
+{% endblock %}

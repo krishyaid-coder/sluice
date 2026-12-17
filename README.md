@@ -72,7 +72,7 @@ flowchart LR
 | Detectors | Secrets, PII, tool poisoning, prompt injection, supply-chain installs |
 | Taint store | Session memory of sensitive values (`taint_leak` on reuse) |
 | Egress | Terminal sinks by identity; relays by target |
-| Audit / dashboard | SQLite log and a read-only UI at `/_sluice/` |
+| Audit / dashboard | SQLite log and HTML UI at `/_sluice/` (journal, traffic, workmap, tokens) |
 
 Desktop: `Cursor -> sluice stdio -> MCP server`. Server: `client -> :4444 -> pipeline -> upstream`.
 
@@ -94,16 +94,21 @@ Two turns later it calls `send_email` with the same string. Sluice blocks that c
   <img src="docs/assets/demo.gif" alt="Sluice blocking a cross-tool leak" width="720">
 </p>
 
+<p align="center">
+  <a href="docs/assets/product-tour.mp4">Dashboard tour (MP4, ~40s)</a>
+</p>
+
 ```bash
 bash scripts/demo.sh
+python3 -m pytest tests/test_product_stories.py -q
 ```
 
-Part 1 blocks a secret on an outbound call. Part 2 blocks `read_file` then `send_email` as `taint_leak`. Recording notes: [docs/demo-recording.md](docs/demo-recording.md).
+Part 1 blocks a secret on an outbound call. Part 2 blocks `read_file` then `send_email` as `taint_leak`. Dashboard tour: [docs/assets/product-tour.mp4](docs/assets/product-tour.mp4). Recording notes: [docs/demo-recording.md](docs/demo-recording.md).
 
 ## Install
 
 ```bash
-pip install sluice-taint
+pip install --upgrade sluice-taint
 ```
 
 The CLI command is `sluice`. Package name on PyPI is [sluice-taint](https://pypi.org/project/sluice-taint/).
@@ -113,7 +118,7 @@ sluice init
 sluice serve
 ```
 
-HTTP listen address defaults to `127.0.0.1:4444`. Edit `config.yaml` before pointing real traffic at it.
+HTTP listen address defaults to `127.0.0.1:4444`. Dashboard: http://127.0.0.1:4444/_sluice/. On loopback with SMTP unset, the verify page shows the sign-in code. Edit `config.yaml` before pointing real traffic at it. After you mint an API token, MCP `POST /` requires `Authorization: Bearer slk_...`.
 
 From source:
 
@@ -149,7 +154,7 @@ sluice init
 docker compose up --build
 ```
 
-Dashboard: `http://localhost:4444/_sluice/`. Image: `ghcr.io/krishyaid-coder/sluice:latest`.
+Dashboard: `http://localhost:7000/_sluice/` (compose maps container port 7000). Codes print in `docker compose logs -f sluice` unless `SLUICE_SMTP_*` is set. Image: `ghcr.io/krishyaid-coder/sluice:0.6.0`.
 
 ## Policy
 
@@ -297,7 +302,7 @@ p95 inspect           0.33 ms
 | `sluice stdio` | Desktop stdio bridge |
 | `sluice logs` | Query the audit log |
 | `sluice report` | Per-session summary, including traffic counts |
-| `sluice compact` | Redact remembered secrets in stdin (empty unless this process holds taint) |
+| `sluice compact` | Replace remembered secrets in stdin with markers (same process as `sluice serve`) |
 | `sluice presets` | Bundled policy packs |
 | `sluice doctor` | Config and upstream check |
 | `sluice version` | Build version |
@@ -308,7 +313,7 @@ p95 inspect           0.33 ms
 - Architecture: [Architecture.md](Architecture.md)
 - Presets and tool tags: [docs/presets.md](docs/presets.md)
 - Product notes (why / example / fix): [docs/product/features.md](docs/product/features.md)
-- Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
+- Release notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md)
 
 ## License
 

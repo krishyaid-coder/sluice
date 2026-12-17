@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block body %}
+
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-tag">Tokens</div>
+    <h2 class="sec-title">Keys for MCP clients.</h2>
+    <div class="sec-cite">One click. One copy. One paste.</div>
+  </div>
+
+  {% if fresh %}
+  <div class="fresh-token">
+    <div class="fresh-label">NEW · {{ fresh_label }} · copy now, this is the only time it will be shown</div>
+    <div class="fresh-value" id="freshValue">{{ fresh }}</div>
+    <button class="copy-btn" data-copy="#freshValue">Copy</button>
+    <a class="next-link" href="{{ mount }}/connect">Next: connect a client →</a>
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ mount }}/tokens" class="inline-form">
+    <input class="form-input inline-input" type="text" name="label"
+           placeholder="Label, e.g. claude-desktop-laptop" maxlength="80">
+    <button class="form-submit inline-submit" type="submit">Mint a new token</button>
+  </form>
+
+  {% if tokens %}
+  <table class="list-table">
+    <thead>
+      <tr><th>Label</th><th>Prefix</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for t in tokens %}
+      <tr>
+        <td>{{ t.label }}</td>
+        <td class="mono">{{ t.prefix }}…</td>
+        <td class="mono dim">{{ (t.created_at // 1000) | int }}s</td>
+        <td class="mono dim">{% if t.last_used_at %}{{ (t.last_used_at // 1000) | int }}s{% else %}never{% endif %}</td>
+        <td>
+          {% if t.revoked_at %}
+            <span class="pill pill-off">revoked</span>
+          {% else %}
+            <span class="pill pill-on">live</span>
+          {% endif %}
+        </td>
+        <td style="text-align:right;">
+          {% if not t.revoked_at %}
+          <form method="post" action="{{ mount }}/tokens/revoke" style="display:inline;"
+                onsubmit="return confirm('Revoke {{ t.label }}? Any client using it will stop working.');">
+            <input type="hidden" name="token_hash" value="{{ t.token_hash }}">
+            <button class="linklike danger" type="submit">Revoke</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No tokens yet. Mint one above to point a client at this Sluice.</p>
+  {% endif %}
+</section>
+
+{% endblock %}

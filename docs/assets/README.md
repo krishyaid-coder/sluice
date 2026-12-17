@@ -7,21 +7,22 @@ Logo, favicon, social card, and the product demo video. Everything visual for th
 | File | Use |
 |---|---|
 | `logo.svg` | Primary mark, 128×128, ink + teal accent. Use on light backgrounds. |
-| `logo-dark.svg` | Same mark tuned for dark backgrounds — near-white chevrons, brighter teal slit. |
+| `logo-dark.svg` | Same mark tuned for dark backgrounds: near-white chevrons, brighter teal slit. |
 | `logo-mono.svg` | Same mark, single-color via `currentColor`. Use inside HTML/CSS where you want to inherit color. |
 | `logo-lockup.svg` | Horizontal mark + wordmark for light backgrounds. Use in README header, docs site header. |
 | `logo-lockup-dark.svg` | Lockup tuned for dark backgrounds. Paired with `logo-lockup.svg` via `<picture>` in the README. |
 | `favicon.svg` | Optimized for tiny sizes (thicker strokes, wider slit). Use as the browser tab / PyPI icon. |
 | `social-card.svg` | 1280×640 GitHub social preview. Upload via repo Settings → Social preview. |
-| `demo.gif` | ~30-second product demo. Embedded in README (secret block + taint leak). |
+| `demo.gif` | CLI demo (secret block + taint leak). Embedded in README. |
+| `product-tour.mp4` | Dashboard tour (journal, workmap, traffic, events). Crossfaded H.264. |
 
 ## Recording the demo
 
-See [demo-recording.md](../demo-recording.md). Record with Kap, export to MP4, then convert to a high-quality GIF with `gifski` (`brew install gifski && gifski -o docs/assets/demo.gif -W 720 --fps 15 --quality 90 source.mp4`) so it renders inline on GitHub without quality loss.
+See [demo-recording.md](../demo-recording.md). CLI: Kap to MP4, then `gifski` for GitHub. Dashboard: `python3 scripts/record_product_tour.py` (per-page clips plus ffmpeg xfade).
 
-For non-GitHub channels (Reddit, X, LinkedIn) upload the source MP4 directly — those platforms play video natively.
+LinkedIn and X: upload `product-tour.mp4` directly.
 
-README embed:
+README:
 
 ```html
 <p align="center">

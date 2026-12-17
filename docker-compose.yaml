@@ -1,0 +1,33 @@
+# Sluice stack. `docker compose up` gives you the gate + dashboard.
+#
+# Sign-in codes land in your real inbox if SLUICE_SMTP_* are set. Otherwise
+# they print to the service's stdout. Read them with `docker compose logs -f sluice`.
+
+services:
+  sluice:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sluice:latest
+    container_name: sluice
+    ports:
+      - "7000:7000"
+    environment:
+      # Fill these in to send real mail. Leave blank to print codes to logs.
+      SLUICE_SMTP_HOST: "${SLUICE_SMTP_HOST:-}"
+      SLUICE_SMTP_PORT: "${SLUICE_SMTP_PORT:-587}"
+      SLUICE_SMTP_USER: "${SLUICE_SMTP_USER:-}"
+      SLUICE_SMTP_PASS: "${SLUICE_SMTP_PASS:-}"
+      SLUICE_SMTP_FROM: "${SLUICE_SMTP_FROM:-sluice@localhost}"
+      SLUICE_SMTP_STARTTLS: "${SLUICE_SMTP_STARTTLS:-1}"
+    volumes:
+      - sluice-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:7000/health',timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  sluice-data:

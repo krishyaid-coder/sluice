@@ -86,4 +86,8 @@ Each item: why it came up, a concrete example, how it works now. No jargon.
 
 ## Dashboard
 
-Overview, traffic, events, sessions, and a features page. Local HTML at `/_sluice/` while `sluice serve` is running. No cloud, no extra build step.
+Journal, traffic, events, sessions, workmap, features, connect, and tokens. Local HTML at `/_sluice/` while `sluice serve` is running. No extra build step.
+
+Workmap is the session picture: every inspect in order, tagged as handshake, read, call, retry, block, or orphan. Use it to debug a run. Hashed previews only.
+
+Sign-in uses email. On `127.0.0.1` with SMTP off, this computer is the inbox: the verify page shows the six digits. Docker and `0.0.0.0` print the code in process logs unless you set `SLUICE_SMTP_*`. MCP clients use minted `slk_` tokens on `POST /` (there is no `/mcp` path).

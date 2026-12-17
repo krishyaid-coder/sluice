@@ -3,25 +3,69 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ title }} · Sluice</title>
-  <link rel="stylesheet" href="static/style.css">
+  <title>sluice:{{ tag }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ mount }}/static/sluice.css">
 </head>
 <body>
-  <div class="shell">
-    <aside>
-      <a class="brand" href="./">Sluice</a>
-      <p class="tag">Local MCP gate</p>
-      <nav>
-        <a href="./">Overview</a>
-        <a href="traffic">Traffic</a>
-        <a href="events">Events</a>
-        <a href="sessions">Sessions</a>
-        <a href="features">Features</a>
+  <div class="page">
+    <header class="mast">
+      <div class="mast-top">
+        <div class="wordmark">
+          <span class="dot"></span>
+          SLUICE
+          <span class="slash">/</span>
+          <span class="sub">{{ title | upper }}</span>
+        </div>
+        <div class="mast-meta">{% if signed_in_as and auth_enabled %}{{ signed_in_as }} · {% endif %}v{{ version }}</div>
+      </div>
+      <nav class="mast-right">
+        {% if signed_in_as %}
+          <a href="{{ mount }}/" class="{% if request.url.path.rstrip('/').endswith('_sluice') %}active{% endif %}">Journal</a>
+          <a href="{{ mount }}/traffic" class="{% if '/traffic' in request.url.path %}active{% endif %}">Traffic</a>
+          <a href="{{ mount }}/events" class="{% if '/events' in request.url.path %}active{% endif %}">Events</a>
+          <a href="{{ mount }}/sessions" class="{% if '/sessions' in request.url.path %}active{% endif %}">Sessions</a>
+          <a href="{{ mount }}/workmap" class="{% if '/workmap' in request.url.path %}active{% endif %}">Workmap</a>
+          <a href="{{ mount }}/tokens" class="{% if '/tokens' in request.url.path %}active{% endif %}">Tokens</a>
+          <a href="{{ mount }}/connect" class="{% if '/connect' in request.url.path %}active{% endif %}">Connect</a>
+          <a href="{{ mount }}/features" class="{% if '/features' in request.url.path %}active{% endif %}">Features</a>
+          <form method="post" action="{{ mount }}/signout">
+            <button class="linklike" type="submit">Sign out</button>
+          </form>
+        {% else %}
+          <a href="{{ mount }}/signin" class="active">Sign in</a>
+        {% endif %}
       </nav>
-    </aside>
-    <div class="content">
-      {% block body %}{% endblock %}
+    </header>
+
+    <div class="mast-sub">
+      <div class="mast-sub-left">
+        {% if auth_enabled %}<span>Auth on</span>{% else %}<span>Auth off</span>{% endif %}
+        <span>Mail {% if mailer_real %}smtp{% else %}stdout{% endif %}</span>
+        <span>Gate online</span>
+      </div>
+      <div>{{ title }}</div>
     </div>
+
+    {% block body %}{% endblock %}
+
+    <footer class="colophon">
+      <div class="colophon-col">
+        <div class="h">Set in</div>
+        Inter &amp; JetBrains Mono. Rules at 1px.
+      </div>
+      <div class="colophon-col">
+        <div class="h">Docs</div>
+        sluice <code>--help</code> &nbsp;·&nbsp; <code>docker logs sluice</code>
+      </div>
+      <div class="colophon-col" style="text-align:right;">
+        <div class="h">Build</div>
+        v{{ version }}
+      </div>
+    </footer>
   </div>
+  <script src="{{ mount }}/static/sluice.js"></script>
 </body>
 </html>

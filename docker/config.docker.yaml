@@ -1,0 +1,46 @@
+version: 1
+
+proxy:
+  host: 0.0.0.0
+  port: 7000
+
+upstreams:
+  - name: echo
+    transport: http
+    url: http://127.0.0.1:9
+
+routing:
+  default: echo
+
+dashboard:
+  enabled: true
+  path: /_sluice
+  auth:
+    enabled: true
+    # Empty allowlist = any address may request a code. Restrict this on a
+    # real host. With SMTP unset, codes print in docker logs.
+    allowed_emails: []
+    session_lifetime_days: 30
+    otp_lifetime_minutes: 10
+    cookie_secure: false     # set true behind HTTPS
+    state_db: /data/dashboard.db
+  smtp:
+    # Env vars (SLUICE_SMTP_*) override every field below at container start.
+    host: ""
+    port: 587
+    starttls: true
+    username: ""
+    password: ""
+    from_addr: "sluice@localhost"
+    from_name: "Sluice"
+    print_fallback: true
+
+audit:
+  sink: sqlite
+  sqlite:
+    path: /data/audit.db
+    retention_days: 30
+
+logging:
+  level: info
+  format: json

@@ -433,19 +433,26 @@ When `dashboard.enabled: true` (default on loopback):
 
 | URL | Purpose |
 |---|---|
-| `/_sluice/` | 24h overview: actions, detectors, sessions |
+| `/_sluice/` | 24h journal: actions, detectors, sessions |
+| `/_sluice/traffic` | Retry, orphan-read, and repeat-call counts |
 | `/_sluice/events` | Filterable event list |
 | `/_sluice/sessions` | Sessions with taint mark counts |
+| `/_sluice/workmap?session=...` | Ordered spine for one session |
+| `/_sluice/features` | Catalog of what this build inspects |
+| `/_sluice/connect` | Client JSON and `POST /` URL |
+| `/_sluice/tokens` | Mint and list `slk_` API tokens |
 
-Optional bearer auth:
+Email sign-in (`dashboard.auth.enabled`). On loopback with SMTP unset, the verify page shows the code. After the first live token, MCP `POST /` requires `Authorization: Bearer slk_...`.
+
+Optional static dashboard token (in addition to email):
 
 ```yaml
 dashboard:
   enabled: true
   token: "${SLUICE_DASHBOARD_TOKEN}"
+  auth:
+    enabled: true
 ```
-
-Then: `curl -H "Authorization: Bearer $SLUICE_DASHBOARD_TOKEN" http://127.0.0.1:4444/_sluice/`
 
 ---
 
@@ -525,7 +532,7 @@ Audit rows never store raw secrets. `redacted_preview` is detector labels plus S
 
 Use this before trusting Sluice in a real workflow:
 
-- [ ] `sluice version` prints 0.3.0
+- [ ] `sluice version` prints 0.6.0
 - [ ] `sluice doctor` reports all upstreams ok
 - [ ] Outbound secret blocked (`curl` test in §4)
 - [ ] Taint leak blocked across two calls with same session (§5)

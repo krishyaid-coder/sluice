@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="sec">
+  <div class="wmap-head">
+    <div>
+      <p class="feat-kicker">Workmap</p>
+      <h2 class="sec-title">What this session did.</h2>
+      <p class="feat-lead" style="margin-bottom:0;">
+        Every inspect, in order. Hashed previews only. Use it to see reads, retries, blocks, and where a secret tried to leave.
+      </p>
+    </div>
+    {% if sessions %}
+    <form method="get" action="{{ mount }}/workmap" class="wmap-pick">
+      <label class="form-label" for="sid">Session</label>
+      <select class="form-input" id="sid" name="session_id" onchange="this.form.submit()">
+        {% for row in sessions %}
+          <option value="{{ row.session_id }}" {% if workmap and row.session_id == workmap.session_id %}selected{% endif %}>
+            {{ row.session_id[:16] }}{% if row.session_id|length > 16 %}…{% endif %}
+            ({{ row.events }})
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
+{% if not workmap %}
+  <p class="empty">No sessions yet. Point a client at this gate and the map fills in as calls go through.</p>
+{% else %}
+<section class="wmap-kpis">
+  <div class="kpi"><div class="n">{{ workmap.traffic.tool_calls }}</div><div class="l">Tool calls</div></div>
+  <div class="kpi"><div class="n">{{ workmap.traffic.blocked }}</div><div class="l">Blocked</div></div>
+  <div class="kpi"><div class="n">{{ workmap.traffic.retries }}</div><div class="l">Retries</div></div>
+  <div class="kpi"><div class="n">{{ workmap.traffic.orphan_reads }}</div><div class="l">Orphan reads</div></div>
+  <div class="kpi"><div class="n">{{ workmap.marks }}</div><div class="l">Taint marks</div></div>
+  <div class="kpi"><div class="n">{{ workmap.traffic.tool_errors }}</div><div class="l">Tool errors</div></div>
+</section>
+<p class="hint">Session {{ workmap.session_id }}{% if workmap.truncated %} · first 200 steps{% endif %}</p>
+
+<ol class="wmap">
+  {% for step in workmap.steps %}
+  <li class="wmap-step is-{{ step.action }} kind-{{ step.kind }}" style="--i: {{ loop.index0 }}">
+    <div class="wmap-rail">
+      <span class="wmap-dot"></span>
+    </div>
+    <article class="wmap-card">
+      <div class="wmap-meta">
+        <span>{{ "%02d"|format(step.seq) }}</span>
+        <span>{{ step.ts_label }}</span>
+        <span>{{ step.kind }}</span>
+        <span>{{ step.direction }}</span>
+      </div>
+      <h3>{{ step.label }}</h3>
+      <p>{{ step.upstream }}{% if step.rule %} · {{ step.rule }}{% endif %}{% if step.detectors %} · {{ step.detectors | join(', ') }}{% endif %}</p>
+      {% if step.hint %}<span class="pill {% if step.hint == 'blocked' or step.hint == 'error' %}pill-off{% else %}pill-on{% endif %}">{{ step.hint }}</span>{% endif %}
+      <span class="badge {{ step.action }}">{{ step.action }}</span>
+    </article>
+  </li>
+  {% else %}
+  <li class="empty">This session has no inspects yet.</li>
+  {% endfor %}
+</ol>
+{% endif %}
+{% endblock %}

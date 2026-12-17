@@ -31,7 +31,7 @@ class TrafficReport:
     orphan_reads: int = 0
 
 
-_READ_NAMES = frozenset(
+READ_NAMES = frozenset(
     {
         "read_file",
         "read_text_file",
@@ -91,11 +91,11 @@ def build_traffic(events: list[AuditEvent]) -> TrafficReport:
             errors += 1
             tool_err[event.tool or "-"] += 1
 
-    read_tools = [e.tool for e in requests if e.method == "tools/call" and e.tool in _READ_NAMES]
+    read_tools = [e.tool for e in requests if e.method == "tools/call" and e.tool in READ_NAMES]
     later_tools = {
         e.tool
         for e in requests
-        if e.method == "tools/call" and e.tool and e.tool not in _READ_NAMES
+        if e.method == "tools/call" and e.tool and e.tool not in READ_NAMES
     }
     orphan = 0
     if read_tools and not later_tools:
@@ -106,9 +106,9 @@ def build_traffic(events: list[AuditEvent]) -> TrafficReport:
         for event in reversed(requests):
             if event.method != "tools/call":
                 continue
-            if event.tool and event.tool not in _READ_NAMES:
+            if event.tool and event.tool not in READ_NAMES:
                 seen_write = True
-            elif event.tool in _READ_NAMES and not seen_write:
+            elif event.tool in READ_NAMES and not seen_write:
                 orphan += 1
 
     rows = []

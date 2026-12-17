@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block body %}
+
+<section class="sec">
+  <div class="sec-head">
+    <div class="sec-tag">Connect</div>
+    <h2 class="sec-title">Plug Sluice into your MCP client.</h2>
+    <div class="sec-cite">Paste a token, point at the gate, you are done</div>
+  </div>
+
+  {% if not live_tokens %}
+    <p class="empty">
+      You do not have a live token yet. <a href="{{ mount }}/tokens">Mint one on the Tokens page</a>,
+      then come back.
+    </p>
+  {% else %}
+
+    <p class="prose">
+      Use any of your live tokens below. We do not store or show the raw value
+      anywhere after mint, so if you lost one, revoke it and make a fresh one.
+    </p>
+
+    <ul class="plain-list">
+      {% for t in live_tokens %}
+        <li><strong>{{ t.label }}</strong> &nbsp;<span class="mono dim">{{ t.prefix }}…</span></li>
+      {% endfor %}
+    </ul>
+
+    <div class="sec-head-small">
+      <div class="sec-tag small">Fig. 01  Claude Desktop</div>
+    </div>
+    <pre class="codeblock"><code>{
+  "mcpServers": {
+    "sluice": {
+      "transport": "streamable_http",
+      "url": "{{ proxy_url }}",
+      "headers": {
+        "Authorization": "Bearer &lt;paste-your-slk_-token-here&gt;"
+      }
+    }
+  }
+}</code></pre>
+    <p class="hint">Save to <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> (macOS) or <code>%APPDATA%\Claude\claude_desktop_config.json</code> (Windows), then restart Claude Desktop.</p>
+
+    <div class="sec-head-small">
+      <div class="sec-tag small">Fig. 02  Cursor</div>
+    </div>
+    <pre class="codeblock"><code>{
+  "mcpServers": {
+    "sluice": {
+      "url": "{{ proxy_url }}",
+      "headers": { "Authorization": "Bearer &lt;paste-your-slk_-token-here&gt;" }
+    }
+  }
+}</code></pre>
+    <p class="hint">Save to <code>~/.cursor/mcp.json</code>, reload Cursor.</p>
+
+    <div class="sec-head-small">
+      <div class="sec-tag small">Fig. 03  Raw curl, to sanity check</div>
+    </div>
+    <pre class="codeblock"><code>curl -sS {{ proxy_url }} \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer &lt;paste-your-slk_-token-here&gt;' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'</code></pre>
+    <p class="hint">A 200 and a JSON-RPC reply means the token is accepted.</p>
+
+  {% endif %}
+
+</section>
+{% endblock %}

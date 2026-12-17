@@ -65,3 +65,12 @@ def test_missing_env_raises(tmp_path):
     )
     with pytest.raises(ValueError, match="environment variable not set"):
         load_config(cfg_path, write_migration=False)
+
+
+def test_docker_sample_config_loads():
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "docker" / "config.docker.yaml"
+    cfg = load_config(path, write_migration=False)
+    assert cfg.upstreams[0].url == "http://127.0.0.1:9"
+    assert cfg.proxy.port == 7000

@@ -184,11 +184,50 @@ class TransportsConfig(BaseModel):
     streamable_http: StreamableHttpConfig = Field(default_factory=StreamableHttpConfig)
 
 
+class DashboardAuthConfig(BaseModel):
+    """Email + OTP sign-in for the dashboard.
+
+    When enabled, dashboard pages demand a signed session cookie. When an API
+    token has been minted by a signed-in user, POST / (JSON-RPC) requires a
+    Bearer token on every call. Before the first token is minted
+    the proxy stays open so initial setup works out of the box.
+    """
+
+    enabled: bool = False
+    allowed_emails: list[str] = Field(default_factory=list)
+    session_lifetime_days: int = 30
+    otp_lifetime_minutes: int = 10
+    cookie_secure: bool = False
+    state_db: str = "~/.sluice/dashboard.db"
+
+
+class DashboardSmtpConfig(BaseModel):
+    """SMTP for sign-in codes.
+
+    Everything is overridable by env (SLUICE_SMTP_HOST, SLUICE_SMTP_PORT,
+    SLUICE_SMTP_USER, SLUICE_SMTP_PASS, SLUICE_SMTP_FROM, SLUICE_SMTP_STARTTLS,
+    SLUICE_INBOX_DIR). When no host is set anywhere, the mailer prints the
+    code to stdout so the docker-logs demo path still works.
+    """
+
+    host: str = ""
+    port: int = 587
+    username: str = ""
+    password: str = ""
+    starttls: bool = True
+    from_addr: str = "sluice@localhost"
+    from_name: str = "Sluice"
+    inbox_dir: str = ""
+    print_fallback: bool = True
+
+
 class DashboardConfig(BaseModel):
     enabled: bool = True
     path: str = "/_sluice"
     token: str | None = None
     page_size: int = 50
+    auth: DashboardAuthConfig = Field(default_factory=DashboardAuthConfig)
+    smtp: DashboardSmtpConfig = Field(default_factory=DashboardSmtpConfig)
 
 
 class OtelConfig(BaseModel):
@@ -271,9 +310,15 @@ class SluiceConfig(BaseModel):
     def validate_dashboard_security(self) -> SluiceConfig:
         host = self.proxy.host
         non_loopback = host not in ("127.0.0.1", "localhost", "::1")
-        if self.dashboard.enabled and non_loopback and not self.dashboard.token:
+        if (
+            self.dashboard.enabled
+            and non_loopback
+            and not self.dashboard.token
+            and not self.dashboard.auth.enabled
+        ):
             raise ValueError(
-                "dashboard requires dashboard.token when proxy.host is not loopback"
+                "dashboard requires dashboard.token or dashboard.auth.enabled "
+                "when proxy.host is not loopback"
             )
         return self
 

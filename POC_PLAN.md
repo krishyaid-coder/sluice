@@ -52,7 +52,7 @@ Sluice is a local-first, open-source flow-control proxy for the Model Context Pr
 
 | Item | Notes |
 |---|---|
-| 30-second demo GIF in README | Script + recording guide exist; asset not committed yet |
+| 30-second demo in README | CLI GIF plus dashboard tour MP4 in `docs/assets/` |
 | External validation | Stars, newsletter mention, unsolicited issue/PR — track manually |
 | GHCR image publish | Workflow added; first publish on next tag or manual trigger |
 | Real `npx` filesystem MCP in CI | Optional integration test; mock server covers core paths today |
@@ -74,7 +74,7 @@ Sluice is a local-first, open-source flow-control proxy for the Model Context Pr
 - [x] LICENSE, SECURITY.md
 - [x] `${VAR}` expansion, config migration
 - [x] PyPI (`sluice-taint`)
-- [ ] Demo GIF (recording guide at [docs/demo-recording.md](docs/demo-recording.md))
+- [x] Demo GIF and dashboard tour MP4
 
 ### Phase 2 — v0.2.0 credibility
 
@@ -101,7 +101,7 @@ Sluice is a local-first, open-source flow-control proxy for the Model Context Pr
 | p95 overhead (no match) | Under 5 ms | Met (0.02 ms clean) |
 | p95 overhead (with redaction) | Under 20 ms | Met (0.85 ms secret) |
 | Week 1 external signal | 100+ stars / mention / unsolicited PR | Open |
-| Demo GIF shared | At least once on social | Open |
+| Demo video shared | At least once on social | Open |
 
 ---
 
