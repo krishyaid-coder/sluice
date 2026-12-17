@@ -47,6 +47,11 @@ class HTTPUpstream:
             raise ValueError(f"upstream {self._cfg.name} has no url")
 
         headers = self._base_headers(session_id)
+        from sluice.passkit.issuer import token_from_params
+
+        token = token_from_params(request.params)
+        if token:
+            headers["X-Sluice-Pass"] = token
         try:
             resp = await self._client.post(
                 url,

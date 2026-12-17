@@ -51,6 +51,29 @@ def test_legacy_migration_writes_upgraded_file(tmp_path):
     assert data["upstreams"][0]["name"] == "default"
 
 
+def test_pass_yaml_alias(tmp_path):
+    cfg_path = tmp_path / "config.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "version": 1,
+                "upstreams": [
+                    {
+                        "name": "gmail",
+                        "transport": "http",
+                        "url": "http://localhost:9",
+                        "pass": {"ttl_seconds": 90},
+                    }
+                ],
+                "pass": {"enabled": True, "key_path": str(tmp_path / "k.pem")},
+            }
+        )
+    )
+    cfg = load_config(cfg_path, write_migration=False)
+    assert cfg.pass_.enabled is True
+    assert cfg.upstreams[0].pass_.ttl_seconds == 90
+
+
 def test_missing_env_raises(tmp_path):
     cfg_path = tmp_path / "config.yaml"
     cfg_path.write_text(

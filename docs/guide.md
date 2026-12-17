@@ -441,6 +441,8 @@ When `dashboard.enabled: true` (default on loopback):
 | `/_sluice/features` | Catalog of what this build inspects |
 | `/_sluice/connect` | Client JSON and `POST /` URL |
 | `/_sluice/tokens` | Mint and list `slk_` API tokens |
+| `/pass/jwks.json` | Public key for per-call passes (when `pass.enabled`) |
+| `POST /pass/verify` | Check a pass (`{"token":"...","once":true}`) |
 
 Email sign-in (`dashboard.auth.enabled`). On loopback with SMTP unset, the verify page shows the code. After the first live token, MCP `POST /` requires `Authorization: Bearer slk_...`.
 

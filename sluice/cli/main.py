@@ -12,6 +12,7 @@ from sluice import __version__
 from sluice.audit import benign, build_audit_sink
 from sluice.audit.report import sqlite_sink
 from sluice.audit.sink import AuditFilter
+from sluice.cli.passcmd import pass_app
 from sluice.cli.presets import presets_app
 from sluice.cli.report import register as register_report
 from sluice.config.loader import find_config, load_config
@@ -28,6 +29,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(presets_app, name="presets")
+app.add_typer(pass_app, name="pass")
 register_report(app)
 
 
