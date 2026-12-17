@@ -45,3 +45,4 @@ class AuditEvent(BaseModel):
     ts: int | None = None
     value_hashes: list[str] = Field(default_factory=list)
     cite: list[str] | None = None
+    rpc_error: bool = False

@@ -11,6 +11,11 @@ from urllib.parse import unquote, unquote_plus
 _B64_RE = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
 _HEX_RE = re.compile(r"\b[0-9a-fA-F]{16,}\b")
 
+# Cap decode work so a 50 KB JSON blob cannot explode the taint hot path.
+MAX_VARIANTS = 16
+MAX_TOKEN_LEN = 4096
+MIN_EXPAND_LEN = 12
+
 
 def _b64_decode(token: str) -> str | None:
     pad = "=" * ((4 - len(token) % 4) % 4)
@@ -67,10 +72,14 @@ def decode_once(text: str) -> list[str]:
     if squeezed != text:
         out.append(squeezed)
     for token in _B64_RE.findall(text):
+        if len(token) > MAX_TOKEN_LEN:
+            continue
         decoded = _b64_decode(token)
         if decoded:
             out.append(decoded)
     for token in _HEX_RE.findall(text):
+        if len(token) > MAX_TOKEN_LEN:
+            continue
         decoded = _hex_decode(token)
         if decoded:
             out.append(decoded)
@@ -79,6 +88,8 @@ def decode_once(text: str) -> list[str]:
 
 def expand_text(text: str, depth: int = 2) -> str:
     """Raw text plus decoded variants, one or two encoding layers deep."""
+    if len(text) < MIN_EXPAND_LEN:
+        return text
     seen: list[str] = [text]
     current = [text]
     for _ in range(max(0, depth)):
@@ -88,6 +99,8 @@ def expand_text(text: str, depth: int = 2) -> str:
                 if piece not in seen:
                     seen.append(piece)
                     nxt.append(piece)
+                    if len(seen) >= MAX_VARIANTS:
+                        return "\n".join(seen)
         current = nxt
         if not current:
             break

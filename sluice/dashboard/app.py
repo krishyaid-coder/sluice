@@ -5,14 +5,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from sluice.audit.report import sqlite_sink
+from sluice.audit.report import load_session_report, sqlite_sink
 from sluice.audit.sink import AuditFilter
 from sluice.config.schema import SluiceConfig
 from sluice.session import taint
+from sluice.session.compact import compact_text
 
 if TYPE_CHECKING:
     from sluice.audit.sink import AuditSink
@@ -39,16 +40,35 @@ def create_dashboard(cfg: SluiceConfig, audit: AuditSink | None) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     async def overview(request: Request):
         _auth(request)
-        stats = await sqlite.stats_last_24h() if sqlite else {"actions": {}, "detectors": {}, "total": 0}
+        stats = (
+            await sqlite.stats_last_24h()
+            if sqlite
+            else {"actions": {}, "detectors": {}, "total": 0, "tool_calls": 0, "rpc_errors": 0}
+        )
         sessions = taint.store().session_count() if taint.store() else 0
         return templates.TemplateResponse(
             request,
             "overview.html",
             {
+                "title": "Overview",
                 "stats": stats,
                 "active_sessions": sessions,
                 "version": cfg.version,
             },
+        )
+
+    @app.get("/traffic", response_class=HTMLResponse)
+    async def traffic(request: Request):
+        _auth(request)
+        report = None
+        if sqlite:
+            ids = await sqlite.recent_session_ids(1)
+            if ids:
+                report = await load_session_report(sqlite, ids[0])
+        return templates.TemplateResponse(
+            request,
+            "traffic.html",
+            {"title": "Traffic", "report": report},
         )
 
     @app.get("/events", response_class=HTMLResponse)
@@ -75,7 +95,13 @@ def create_dashboard(cfg: SluiceConfig, audit: AuditSink | None) -> FastAPI:
         return templates.TemplateResponse(
             request,
             "events.html",
-            {"events": rows, "upstream": upstream, "action": action, "session_id": session_id},
+            {
+                "title": "Events",
+                "events": rows,
+                "upstream": upstream,
+                "action": action,
+                "session_id": session_id,
+            },
         )
 
     @app.get("/sessions", response_class=HTMLResponse)
@@ -84,10 +110,34 @@ def create_dashboard(cfg: SluiceConfig, audit: AuditSink | None) -> FastAPI:
         session_rows = await sqlite.list_sessions(cfg.dashboard.page_size) if sqlite else []
         for row in session_rows:
             row["marks"] = taint.mark_count(str(row["session_id"]))
-        return templates.TemplateResponse(request, "sessions.html", {"sessions": session_rows})
+        return templates.TemplateResponse(
+            request, "sessions.html", {"title": "Sessions", "sessions": session_rows}
+        )
+
+    @app.get("/features", response_class=HTMLResponse)
+    async def features(request: Request):
+        _auth(request)
+        return templates.TemplateResponse(request, "features.html", {"title": "Features"})
+
+    @app.post("/compact")
+    async def compact(request: Request, session_id: str | None = None):
+        _auth(request)
+        sid = session_id or request.headers.get("Mcp-Session-Id") or "default"
+        text = (await request.body()).decode("utf-8", errors="replace")
+        body, n = compact_text(sid, text)
+        return PlainTextResponse(
+            body,
+            headers={"X-Sluice-Replaced": str(n), "Mcp-Session-Id": sid},
+        )
 
     @app.get("/health")
     async def health():
         return {"status": "ok", "dashboard": True}
+
+    @app.get("/api/overview")
+    async def api_overview(request: Request):
+        _auth(request)
+        stats = await sqlite.stats_last_24h() if sqlite else {}
+        return JSONResponse(stats)
 
     return app

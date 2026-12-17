@@ -233,6 +233,25 @@ def doctor_cmd(
     typer.echo("doctor: ok")
 
 
+@app.command("compact")
+def compact_cmd(
+    config: Path | None = typer.Option(None, "--config"),
+    session: str = typer.Option(..., "--session", help="Session whose taint set to apply"),
+) -> None:
+    """Redact remembered secrets from stdin before a summarizer runs."""
+    from sluice.session import taint as taint_mod
+    from sluice.session.compact import compact_text
+
+    config_path = find_config(str(config) if config else None)
+    cfg = load_config(config_path)
+    taint_mod.configure(cfg)
+    text = typer.get_text_stream("stdin").read()
+    body, n = compact_text(session, text)
+    typer.echo(body, nl=False)
+    if n:
+        typer.echo(f"\n# sluice compact: replaced {n} tainted span(s)", err=True)
+
+
 @app.command("version")
 def version_cmd(json_out: bool = typer.Option(False, "--json")) -> None:
     """Print version info."""

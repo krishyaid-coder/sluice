@@ -274,7 +274,7 @@ clean   p50=0.02 ms   p95=0.02 ms
 secret  p50=0.61 ms   p95=0.85 ms
 ```
 
-`python -m sluice.bench.latency --budget` is enforced in CI.
+`python -m sluice.bench.latency --budget` and `python -m sluice.bench.scale --budget` are enforced in CI. Scale covers a filled taint store and 50 KB bodies, not only the 60-byte smoke path.
 
 Gate efficacy on a 31-case labeled corpus (first-seen keys, cross-tool leaks, encodings, splits, relays, benign identifiers). Must-catch and must-allow fail the build. Paraphrase is a documented miss.
 
@@ -296,7 +296,8 @@ p95 inspect           0.33 ms
 | `sluice serve` | HTTP gate |
 | `sluice stdio` | Desktop stdio bridge |
 | `sluice logs` | Query the audit log |
-| `sluice report` | Per-session summary |
+| `sluice report` | Per-session summary, including traffic counts |
+| `sluice compact` | Redact remembered secrets in stdin (empty unless this process holds taint) |
 | `sluice presets` | Bundled policy packs |
 | `sluice doctor` | Config and upstream check |
 | `sluice version` | Build version |
@@ -306,6 +307,7 @@ p95 inspect           0.33 ms
 - Setup and validation: [docs/guide.md](docs/guide.md)
 - Architecture: [Architecture.md](Architecture.md)
 - Presets and tool tags: [docs/presets.md](docs/presets.md)
+- Product notes (why / example / fix): [docs/product/features.md](docs/product/features.md)
 - Release notes: [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md)
 
 ## License

@@ -121,6 +121,13 @@ def format_human(report: SessionReport) -> str:
         f"  {'Sensitive values seen'.ljust(_LABEL_WIDTH)}{report.summary.sensitive_values_seen}",
         f"  {'Actions taken'.ljust(_LABEL_WIDTH)}{_actions_phrase(report)}",
         "",
+        "Traffic (counts, not usefulness)",
+        f"  {'Tool calls'.ljust(_LABEL_WIDTH)}{report.traffic.tool_calls}",
+        f"  {'Blocked by Sluice'.ljust(_LABEL_WIDTH)}{report.traffic.blocked}",
+        f"  {'Tool errors'.ljust(_LABEL_WIDTH)}{report.traffic.tool_errors}",
+        f"  {'Immediate retries'.ljust(_LABEL_WIDTH)}{report.traffic.retries}",
+        f"  {'Orphan reads'.ljust(_LABEL_WIDTH)}{report.traffic.orphan_reads}",
+        "",
     ]
 
     if report.sensitive_values:
@@ -174,6 +181,10 @@ def format_markdown(report: SessionReport) -> str:
         f"- Requests inspected: {report.summary.requests_inspected}",
         f"- Sensitive values seen: {report.summary.sensitive_values_seen}",
         f"- Actions taken: {_actions_phrase(report)}",
+        f"- Tool calls: {report.traffic.tool_calls}",
+        f"- Tool errors: {report.traffic.tool_errors}",
+        f"- Immediate retries: {report.traffic.retries}",
+        f"- Orphan reads: {report.traffic.orphan_reads}",
         "",
     ]
 

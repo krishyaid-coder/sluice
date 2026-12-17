@@ -50,6 +50,20 @@ DEFAULT_TOOL_TAGS: dict[str, dict[str, str]] = {
         "slack_add_reaction": "public-write",
         "chat_delete": "irreversible",
     },
+    "memory": {
+        "create_entities": "memory",
+        "add_observations": "memory",
+        "create_relations": "memory",
+        "delete_entities": "memory",
+        "delete_observations": "memory",
+        "delete_relations": "memory",
+        "write_note": "memory",
+        "add_note": "memory",
+        "store_memory": "memory",
+        "search_nodes": "read",
+        "open_nodes": "read",
+        "read_graph": "read",
+    },
     "postgres": {
         "query": "read",
         "list_tables": "read",
@@ -63,6 +77,15 @@ DEFAULT_TOOL_TAGS: dict[str, dict[str, str]] = {
 }
 
 UNTAGGED_FALLBACK = "internal-write"
+MEMORY_TAG = "memory"
+
+
+def is_memory_promotion(cfg: SluiceConfig, upstream: str | None, tool: str | None) -> bool:
+    if upstream:
+        for up in cfg.upstreams:
+            if up.name == upstream and up.kind == "memory":
+                return True
+    return tool_tag(cfg, upstream, tool) == MEMORY_TAG
 
 
 def tool_tag(cfg: SluiceConfig, upstream: str | None, tool: str | None) -> str:

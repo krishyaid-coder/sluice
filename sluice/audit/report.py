@@ -9,6 +9,7 @@ from typing import Any
 from sluice.audit.sink import AuditSink
 from sluice.audit.sqlite import SqliteSink
 from sluice.audit.stdout import ChainedSink
+from sluice.audit.traffic import TrafficReport, build_traffic
 from sluice.compliance.view import CitationReport
 from sluice.proxy.models import AuditEvent
 from sluice.session.provenance import extract_string_paths, parse_json_safe, value_hash
@@ -75,6 +76,7 @@ class SessionReport:
     injections_detected: int = 0
     empty: bool = False
     citation_report: CitationReport | None = None
+    traffic: TrafficReport = field(default_factory=TrafficReport)
 
 
 def validate_session_id(session_id: str) -> str:
@@ -240,6 +242,7 @@ def build_session_report(session_id: str, events: list[AuditEvent]) -> SessionRe
         detectors_fired=detectors,
         injections_detected=injections,
         empty=False,
+        traffic=build_traffic(events),
     )
 
 
@@ -301,6 +304,27 @@ def report_to_json_dict(report: SessionReport) -> dict[str, Any]:
         "sensitive_values": values,
         "detectors_fired": dict(report.detectors_fired),
         "injections_detected": report.injections_detected,
+        "traffic": {
+            "requests": report.traffic.requests,
+            "tool_calls": report.traffic.tool_calls,
+            "blocked": report.traffic.blocked,
+            "tool_errors": report.traffic.tool_errors,
+            "passed": report.traffic.passed,
+            "retries": report.traffic.retries,
+            "orphan_reads": report.traffic.orphan_reads,
+            "by_method": dict(report.traffic.by_method),
+            "by_upstream": dict(report.traffic.by_upstream),
+            "by_tool": [
+                {
+                    "tool": row.tool,
+                    "calls": row.calls,
+                    "blocked": row.blocked,
+                    "tool_errors": row.tool_errors,
+                    "retries": row.retries,
+                }
+                for row in report.traffic.by_tool
+            ],
+        },
     }
     if report.citation_report is not None:
         block = report.citation_report

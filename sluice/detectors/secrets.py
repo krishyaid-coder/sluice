@@ -53,6 +53,9 @@ SEVERITY: dict[str, str] = {
 
 ENTROPY_THRESHOLD = 4.5
 MIN_ENTROPY_LEN = 20
+# Only tokens that already look like keys. Ordinary English in a 100 KB JSON
+# dump must not pay Shannon on every whitespace split.
+_SECRETISH = re.compile(r"^[A-Za-z0-9+/=_\-.]{20,256}$")
 
 
 def _shannon_entropy(s: str) -> float:
@@ -65,7 +68,11 @@ def _shannon_entropy(s: str) -> float:
 def _high_entropy_tokens(text: str) -> list[Hit]:
     hits: list[Hit] = []
     for token in re.split(r"[\s,;\"']+", text):
-        if len(token) >= MIN_ENTROPY_LEN and _shannon_entropy(token) >= ENTROPY_THRESHOLD:
+        if len(token) < MIN_ENTROPY_LEN or _SECRETISH.fullmatch(token) is None:
+            continue
+        if not any(c.isdigit() for c in token):
+            continue
+        if _shannon_entropy(token) >= ENTROPY_THRESHOLD:
             if benign.contains_value(token):
                 continue
             start = text.find(token)

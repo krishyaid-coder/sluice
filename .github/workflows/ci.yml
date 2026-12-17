@@ -52,5 +52,7 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Latency budget check
         run: python -m sluice.bench.latency --budget
+      - name: Scale latency budget check
+        run: python -m sluice.bench.scale --budget
       - name: Efficacy budget check
         run: python -m sluice.bench.efficacy --budget

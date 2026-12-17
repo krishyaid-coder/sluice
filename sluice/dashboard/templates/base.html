@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · Sluice</title>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <a class="brand" href="./">Sluice</a>
+      <p class="tag">Local MCP gate</p>
+      <nav>
+        <a href="./">Overview</a>
+        <a href="traffic">Traffic</a>
+        <a href="events">Events</a>
+        <a href="sessions">Sessions</a>
+        <a href="features">Features</a>
+      </nav>
+    </aside>
+    <div class="content">
+      {% block body %}{% endblock %}
+    </div>
+  </div>
+</body>
+</html>

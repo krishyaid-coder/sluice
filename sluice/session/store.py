@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from dataclasses import dataclass, field
 
 from sluice.session.normalize import expand_text
@@ -16,9 +16,18 @@ class TaintStore:
     partial_length: int = 8
     marks: OrderedDict[str, TaintMark | None] = field(default_factory=OrderedDict)
     hashes: dict[str, str] = field(default_factory=dict)
+    gram_index: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
 
 
 class SessionStore:
+    """Per-session taint memory.
+
+    Matching is still exact / chunk / encoding based. The hot path uses an
+    inverted 4-gram index so a miss does not walk every mark.
+    """
+
+    _NGRAM_SIZE = 4
+
     def __init__(
         self,
         min_length: int = 12,
@@ -43,26 +52,52 @@ class SessionStore:
             min_chunk_length=min_chunk_length,
             partial_length=partial_length,
         )
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
+
+    def _new_store(self) -> TaintStore:
+        return TaintStore(
+            min_length=self._min_length,
+            max_marks=self._max_marks,
+            min_chunk_length=self._min_chunk_length,
+            partial_length=self._partial_length,
+        )
 
     def _store_for(self, session_id: str) -> TaintStore:
         if self._scope == "process":
             return self._process_store
+        store = self._sessions.get(session_id)
+        if store is not None:
+            return store
         with self._lock:
             if session_id not in self._sessions:
-                self._sessions[session_id] = TaintStore(
-                    min_length=self._min_length,
-                    max_marks=self._max_marks,
-                    min_chunk_length=self._min_chunk_length,
-                    partial_length=self._partial_length,
-                )
+                self._sessions[session_id] = self._new_store()
             return self._sessions[session_id]
+
+    def _grams_of(self, value: str) -> list[str]:
+        n = self._NGRAM_SIZE
+        if len(value) < n:
+            return []
+        return [value[i : i + n] for i in range(len(value) - n + 1)]
+
+    def _index_add(self, store: TaintStore, value: str) -> None:
+        for gram in self._grams_of(value):
+            store.gram_index[gram].add(value)
+
+    def _index_remove(self, store: TaintStore, value: str) -> None:
+        for gram in self._grams_of(value):
+            bucket = store.gram_index.get(gram)
+            if not bucket:
+                continue
+            bucket.discard(value)
+            if not bucket:
+                store.gram_index.pop(gram, None)
 
     def _evict_if_needed(self, store: TaintStore) -> None:
         while len(store.marks) > self._max_marks:
             old, _mark = store.marks.popitem(last=False)
             digest = value_hash(old)
             store.hashes.pop(digest, None)
+            self._index_remove(store, old)
 
     def mark(
         self,
@@ -76,36 +111,40 @@ class SessionStore:
     ) -> None:
         if len(value) < self._min_length:
             return
-        store = self._store_for(session_id)
-        digest = value_hash(value)
-        existing = store.marks.get(value)
-        paths = json_paths or []
-        if existing is not None:
-            merged_paths = sorted(set(existing.json_paths + paths))
-            mark = TaintMark(
-                value=value,
-                value_hash=digest,
-                json_paths=merged_paths,
-                source_tool=existing.source_tool or source_tool,
-                source_upstream=existing.source_upstream or source_upstream,
-                source_method=existing.source_method or source_method,
-            )
-        elif self._provenance_enabled:
-            mark = TaintMark(
-                value=value,
-                value_hash=digest,
-                json_paths=paths,
-                source_tool=source_tool,
-                source_upstream=source_upstream,
-                source_method=source_method,
-            )
-        else:
-            mark = TaintMark(value=value, value_hash=digest, json_paths=paths)
-        if value in store.marks:
-            store.marks.move_to_end(value)
-        store.marks[value] = mark
-        store.hashes[digest] = value
-        self._evict_if_needed(store)
+        with self._lock:
+            store = self._store_for(session_id)
+            digest = value_hash(value)
+            existing = store.marks.get(value)
+            paths = json_paths or []
+            if existing is not None:
+                merged_paths = sorted(set(existing.json_paths + paths))
+                mark = TaintMark(
+                    value=value,
+                    value_hash=digest,
+                    json_paths=merged_paths,
+                    source_tool=existing.source_tool or source_tool,
+                    source_upstream=existing.source_upstream or source_upstream,
+                    source_method=existing.source_method or source_method,
+                )
+            elif self._provenance_enabled:
+                mark = TaintMark(
+                    value=value,
+                    value_hash=digest,
+                    json_paths=paths,
+                    source_tool=source_tool,
+                    source_upstream=source_upstream,
+                    source_method=source_method,
+                )
+            else:
+                mark = TaintMark(value=value, value_hash=digest, json_paths=paths)
+            is_new = value not in store.marks
+            if not is_new:
+                store.marks.move_to_end(value)
+            store.marks[value] = mark
+            store.hashes[digest] = value
+            if is_new:
+                self._index_add(store, value)
+            self._evict_if_needed(store)
 
     def mark_from_hits(
         self,
@@ -140,36 +179,9 @@ class SessionStore:
         if value in store.marks:
             store.marks.move_to_end(value)
 
-    # Below this many marks the naive loop is faster than building a 4-gram
-    # index — the breakeven depends on haystack size but ~128 is a safe lower
-    # bound for realistic message sizes.
-    _NGRAM_FILTER_THRESHOLD = 128
-    _NGRAM_SIZE = 4
-
-    def _match_one(
-        self,
-        value: str,
-        haystack: str,
-        *,
-        haystack_grams: frozenset[str] | None = None,
-    ) -> bool:
-        # Early rejection: a mark longer than the haystack cannot be a substring
-        # and no suffix/prefix/chunk check will find it.
+    def _match_one(self, value: str, haystack: str) -> bool:
         if len(value) > len(haystack):
             return False
-
-        # Early rejection via 4-gram index: when the index is built, a value
-        # that shares no 4-gram with the haystack cannot substring-match. This
-        # is the cheap O(len(value)) filter that lets us skip the expensive
-        # substring + chunk work for values that have no chance.
-        if haystack_grams is not None and len(value) >= self._NGRAM_SIZE:
-            n = self._NGRAM_SIZE
-            if not any(
-                value[i : i + n] in haystack_grams
-                for i in range(len(value) - n + 1)
-            ):
-                return False
-
         if value in haystack:
             return True
         n = self._partial_length
@@ -184,54 +196,50 @@ class SessionStore:
                     return True
         return False
 
-    def _haystack_grams(self, haystack: str) -> frozenset[str] | None:
-        """Build the 4-gram set used for early rejection.
-
-        Returns None when the haystack is too short for the index to fire or
-        when there is nothing to filter against.
-        """
+    def _candidates(self, store: TaintStore, haystack: str) -> set[str]:
         n = self._NGRAM_SIZE
-        if len(haystack) < n:
-            return None
-        return frozenset(
-            haystack[i : i + n] for i in range(len(haystack) - n + 1)
-        )
+        if len(haystack) < n or not store.gram_index:
+            return set(store.marks.keys())
+        found: set[str] = set()
+        for i in range(len(haystack) - n + 1):
+            bucket = store.gram_index.get(haystack[i : i + n])
+            if bucket:
+                found.update(bucket)
+        return found
 
     def check(self, session_id: str, text: str) -> str | None:
-        store = self._store_for(session_id)
-        if not store.marks:
+        with self._lock:
+            store = self._store_for(session_id)
+            if not store.marks:
+                return None
+            haystack = expand_text(text, depth=self._decode_depth)
+            for value in self._candidates(store, haystack):
+                if self._match_one(value, haystack):
+                    self._touch(store, value)
+                    return value
             return None
-        haystack = expand_text(text, depth=self._decode_depth)
-        # Build the 4-gram index once per check when marks are numerous enough
-        # for the up-front O(len(haystack)) cost to pay back. Below the
-        # threshold the naive loop is cheaper than the index-build.
-        grams: frozenset[str] | None = None
-        if len(store.marks) >= self._NGRAM_FILTER_THRESHOLD:
-            grams = self._haystack_grams(haystack)
-        for value in list(store.marks.keys()):
-            if self._match_one(value, haystack, haystack_grams=grams):
-                self._touch(store, value)
-                return value
-        return None
 
     def provenance_for_leak(self, session_id: str, leaked_value: str) -> TaintMark | None:
-        store = self._store_for(session_id)
-        mark = store.marks.get(leaked_value)
-        if mark is not None:
-            return mark
-        digest = value_hash(leaked_value)
-        mapped = store.hashes.get(digest)
-        if mapped:
-            return store.marks.get(mapped)
-        return None
+        with self._lock:
+            store = self._store_for(session_id)
+            mark = store.marks.get(leaked_value)
+            if mark is not None:
+                return mark
+            digest = value_hash(leaked_value)
+            mapped = store.hashes.get(digest)
+            if mapped:
+                return store.marks.get(mapped)
+            return None
 
     def list_marks(self, session_id: str) -> list[TaintMark]:
-        store = self._store_for(session_id)
-        return [m for m in store.marks.values() if m is not None]
+        with self._lock:
+            store = self._store_for(session_id)
+            return [m for m in store.marks.values() if m is not None]
 
     def mark_count(self, session_id: str) -> int:
-        store = self._store_for(session_id)
-        return len(store.marks)
+        with self._lock:
+            store = self._store_for(session_id)
+            return len(store.marks)
 
     def clear(self, session_id: str | None = None) -> None:
         with self._lock:
@@ -239,8 +247,10 @@ class SessionStore:
                 self._sessions.clear()
                 self._process_store.marks.clear()
                 self._process_store.hashes.clear()
+                self._process_store.gram_index.clear()
             elif session_id in self._sessions:
                 del self._sessions[session_id]
 
     def session_count(self) -> int:
-        return len(self._sessions)
+        with self._lock:
+            return len(self._sessions)

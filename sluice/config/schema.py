@@ -25,6 +25,8 @@ class UpstreamConfig(BaseModel):
     env: dict[str, str] = Field(default_factory=dict)
     headers: dict[str, str] = Field(default_factory=dict)
     tool_tags: dict[str, str] = Field(default_factory=dict)
+    # memory: writes into a diary/note store that is replayed on later turns.
+    kind: Literal["tools", "memory"] = "tools"
 
     @field_validator("name")
     @classmethod
@@ -134,6 +136,8 @@ class TaintConfig(BaseModel):
     min_length: int = 12
     scope: Literal["session", "process"] = "session"
     provenance: bool = True
+    # Hard cap on remembered values. Raising this lengthens recall span and
+    # per-request taint check time. 4096 is the product default.
     max_marks: int = 4096
     min_chunk_length: int = 8
     partial_length: int = 8
