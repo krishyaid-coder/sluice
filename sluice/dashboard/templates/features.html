@@ -14,7 +14,8 @@
     <a href="#traffic"><span class="n">02</span><span class="t">Traffic</span></a>
     <a href="#compact"><span class="n">03</span><span class="t">Compact</span></a>
     <a href="#memory"><span class="n">04</span><span class="t">Memory writes</span></a>
-    <a href="#speed"><span class="n">05</span><span class="t">Speed knobs</span></a>
+    <a href="#pass"><span class="n">05</span><span class="t">Call pass</span></a>
+    <a href="#speed"><span class="n">06</span><span class="t">Speed knobs</span></a>
   </nav>
 </section>
 
@@ -114,6 +115,31 @@
     </div>
   </article>
 </div>
+
+<article class="feat-spread" id="pass">
+  <div class="feat-num">05 / Call pass</div>
+  <div class="feat-body">
+    <h3>One call, one minute, a signed note of what was already held.</h3>
+    <p class="feat-deck">
+      A long-lived Gmail key is a day pass for every room. This is a visitor sticker for one door.
+      The receiving service can read the sticker and decide.
+    </p>
+    <div class="feat-trio">
+      <div class="feat-cell">
+        <h4>Why</h4>
+        <p>Policy before the call never reaches the sink. The sink only sees a static key. It cannot tell an agent from a human, or what this session just read.</p>
+      </div>
+      <div class="feat-cell">
+        <h4>Example</h4>
+        <p>The agent read billing data, then called Stripe. Stripe gets a 60-second pass and a signed list of hashed reads, not the raw file.</p>
+      </div>
+      <div class="feat-cell">
+        <h4>Now</h4>
+        <p>Set <code>pass.enabled: true</code>. Each approved <code>tools/call</code> carries <code>params._meta["sluice/pass"]</code> and <code>X-Sluice-Pass</code>. Verify at <code>GET /pass/jwks.json</code> or <code>sluice pass verify</code>. TTL is per upstream (10 to 300 seconds). Mint does not write SQLite.</p>
+      </div>
+    </div>
+  </div>
+</article>
 
 <section class="feat-speed" id="speed">
   <div class="feat-speed-head">

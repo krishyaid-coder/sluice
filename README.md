@@ -73,6 +73,7 @@ flowchart LR
 | Taint store | Session memory of sensitive values (`taint_leak` on reuse) |
 | Egress | Terminal sinks by identity; relays by target |
 | Audit / dashboard | SQLite log and HTML UI at `/_sluice/` (journal, traffic, workmap, tokens) |
+| Call pass | Optional per-call Ed25519 token plus a signed receipt (`pass.enabled`) |
 
 Desktop: `Cursor -> sluice stdio -> MCP server`. Server: `client -> :4444 -> pipeline -> upstream`.
 
@@ -208,6 +209,22 @@ Include bundled presets with `include: [preset:filesystem]`. `sluice presets lis
 
 Source/sink presets tag tools as `read`, `internal-write`, `public-write`, or `irreversible`. Example: `preset:no-read-to-public-write` blocks a taint leak from a read tool into Slack, email, or GitHub. Per-upstream `tool_tags` override the catalog. See [docs/presets.md](docs/presets.md).
 
+### Call pass
+
+Optional. When `pass.enabled` is true, each approved `tools/call` gets a 10 to 300 second Ed25519 token. The token is the visitor pass. The claims are the sticky note: session, tool, allowing rule, hashed reads (never the raw secret). Receivers verify with `GET /pass/jwks.json` or `sluice pass verify --once`. TTL is per upstream.
+
+```yaml
+pass:
+  enabled: true
+  default_ttl_seconds: 60
+upstreams:
+  - name: gmail
+    transport: http
+    url: http://127.0.0.1:9
+    pass:
+      ttl_seconds: 60
+```
+
 ### Taint
 
 The store remembers matched values in RAM for the session (LRU-capped). On the next outbound body it looks for that string, including base64, URL-encoding, hex (a couple of layers), line wraps, and in-call splits above `min_chunk_length`.
@@ -303,6 +320,7 @@ p95 inspect           0.33 ms
 | `sluice logs` | Query the audit log |
 | `sluice report` | Per-session summary, including traffic counts |
 | `sluice compact` | Replace remembered secrets in stdin with markers (same process as `sluice serve`) |
+| `sluice pass` | Public JWKS and verify for per-call passes |
 | `sluice presets` | Bundled policy packs |
 | `sluice doctor` | Config and upstream check |
 | `sluice version` | Build version |

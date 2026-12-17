@@ -84,6 +84,16 @@ Each item: why it came up, a concrete example, how it works now. No jargon.
 
 **Fix.** Tag the upstream `kind: memory` or use tools tagged `memory`. Those writes are scanned for injection-shaped text and blocked (`memory_poison`). Host-native Cursor memory that is not MCP is out of scope.
 
+## Call pass (short-lived, signed)
+
+**Why.** A long-lived Gmail or Slack key in the agent is a blank visitor badge. If the agent is tricked, that badge still works. The receiving service cannot see what the agent just read.
+
+**Example.** The agent read a billing file, then called your API. The API only saw a static key. It could not tell an agent call from a human, or that the session had just held a secret.
+
+**Fix.** On each approved `tools/call`, Sluice mints a pass that lasts for that call (default 60 seconds, per-upstream). The pass is an Ed25519 token. The receipt inside names the session, the tool, the rule that allowed the call, and hashed pointers to what this session already held. No raw secrets. The receiver checks `GET /pass/jwks.json` or `sluice pass verify`. Single-use is an in-memory `jti` list, not a database write.
+
+Off until you set `pass.enabled: true`. TTL 10 to 300 seconds. Local tools can use 10. Cross-provider sinks should use 60 to 90.
+
 ## Dashboard
 
 Journal, traffic, events, sessions, workmap, features, connect, and tokens. Local HTML at `/_sluice/` while `sluice serve` is running. No extra build step.
