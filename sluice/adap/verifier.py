@@ -27,8 +27,8 @@ def load_public_key(path: str) -> Ed25519PublicKey:
     if not os.path.isfile(path) or not os.access(path, os.R_OK):
         raise ValueError(f"adap.public_key_path is not readable: {path}")
     try:
-        data = open(path, "rb").read()  # noqa: SIM115 — short-lived, no handle to leak
-        key = serialization.load_pem_public_key(data)
+        with open(path, "rb") as fh:
+            key = serialization.load_pem_public_key(fh.read())
     except Exception as exc:
         raise ValueError(f"adap.public_key_path is not a PEM public key: {path}") from exc
     if not isinstance(key, Ed25519PublicKey):

@@ -214,9 +214,11 @@ def _downgrade_or_block(
         reason=reason,
         receipt_id=extract.receipt_id,
     )
+    # Fail-open keeps the extract in the audit trail but hides it from policy.
+    # Identity-scoped rules must not honor an unverified principal claim.
     return AdapBinding(
         raw=raw,
-        match=extract,
+        match=None,
         audit=extract.to_audit("unverified", reason=reason),
         block=None,
     )

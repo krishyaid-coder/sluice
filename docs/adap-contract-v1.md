@@ -38,9 +38,20 @@ The three hashes are `sha256:` plus 64 hex. `call_id` is minted by the gateway. 
 
 ## Verification envelope
 
-`_adap_receipt` is the signed receipt. Sluice reads it only when `adap.verify_signatures` is true, verifies Ed25519 over the RFC 8785 encoding of the receipt with `signature` removed, then drops the field before forwarding. The receipt is not stored in the audit.
+`_adap_receipt` is the signed receipt. Sluice reads it only when `adap.verify_signatures` is true. Verification is a chain of four checks in order. Any failure returns a reason string that goes to the audit row.
 
-The public key is a PEM file (`adap.public_key_path`). It is loaded once at startup.
+1. Ed25519 signature over the RFC 8785 canonical JSON of the receipt body with `signature` removed. Public key pinned by `adap.public_key_path`.
+2. `decision == "ALLOW"` on the receipt body. A signed `DENY` never reaches a tool. Controlled by `adap.require_allow` (default true).
+3. `receipt.intentHash` equals `sha256:` + SHA-256 of the RFC 8785 canonical JSON of the request `params`. Controlled by `adap.bind_intent_hash` (default true). This rejects a replay with a swapped body.
+4. The `_adap` extract echoed on the request matches the fields inside the signed receipt body (`receiptId`, `principalId`, `agentId`, `callId`, `intentHash`, `policyContentHash`). This rejects a replay with a swapped principal.
+
+Sluice then drops `_adap` and `_adap_receipt` from the forwarded body. The signed receipt itself is never stored.
+
+The public key is a PEM file (`adap.public_key_path`), loaded once at startup.
+
+## Authority hop lock
+
+When `adap.trusted_hop_header` and `adap.trusted_hop_secret_env` are set, every inbound MCP call must carry that header with the value in the named environment variable. This closes the bypass where an agent sends traffic to Sluice's `:8080` directly and skips the authority gate. Off by default.
 
 ## Config
 
@@ -50,13 +61,25 @@ adap:
   verify_signatures: false
   public_key_path: /etc/sluice/adap-public.pem
   fail_closed_on_verify: false
+  require_allow: true
+  bind_intent_hash: true
+  trusted_hop_header: null
+  trusted_hop_secret_env: null
 ```
 
 ## Audit sub-object
 
 Null when `_adap` was absent or malformed.
 
-`verified`: `true` if the signature check passed, `false` if verification is off, `"unverified"` if the check failed and fail-closed is off. `call_id` is included so the gateway log and this row join. `verify_reason` is included only when `verified` is `"unverified"`.
+`verified`: `true` if all four checks passed, `false` if verification is off, `"unverified"` if any check failed and fail-closed is off. `verify_reason` is set when `verified` is `"unverified"` or `false` after a failed check (values include `missing_signature`, `wrong_key`, `bad_signature`, `not_allow`, `intent_hash_mismatch`, `extract_mismatch:<field>`, `missing_receipt`, `key_unavailable`). `call_id` and `delegation_chain_hash` are on every row so the authority log, the egress row, and the receipt stay joinable.
+
+## Binding fields on the audit row
+
+The audit row carries `receipt_id`, `principal_id`, `agent_id`, `agent_role`, `actor_type`, `delegation_chain`, `delegation_chain_hash`, `tool_definition_hash`, `intent_hash`, `policy_content_hash`, `call_id`, `verified`, and `policy_uri` when the extract provides it. Join key for the combined trace is `call_id`.
+
+## This is an authorization record, not an execution record
+
+The signed receipt is minted before Sluice runs. The receipt's `executed` or `dispatched` field means the authority dispatched the call, not that the tool ran. The tool result is written to the egress audit row later, after the egress gate. The combined trace joins the two on `call_id`.
 
 ## Failure behavior
 
@@ -71,3 +94,7 @@ Null when `_adap` was absent or malformed.
 | Verification on, signature failed, fail-closed | Block. Audit keeps the receipt id. |
 | Public key missing, verification on | Process refuses to start. |
 | Public key missing, verification off | Start. The file is not read. |
+| Receipt decision is `DENY` with `require_allow` on | Fail-closed blocks with reason `not_allow`. |
+| Receipt `intentHash` does not match the request params | Fail-closed blocks with reason `intent_hash_mismatch`. |
+| `_adap` extract disagrees with the receipt | Fail-closed blocks with reason `extract_mismatch:<field>`. |
+| Authority hop header required but absent or wrong | 403 before any policy runs. |

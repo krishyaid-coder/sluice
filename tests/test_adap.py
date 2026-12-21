@@ -7,15 +7,15 @@ import json
 import pytest
 
 from sluice.adap.context import parse_adap_context
+from sluice.adap.verifier import load_public_key, public_key_fingerprint, verify_receipt
 from sluice.audit.report import build_session_report
 from sluice.audit.sqlite import SqliteAuditConfig, SqliteSink
 from sluice.cli.report import format_human
-from sluice.adap.verifier import load_public_key, public_key_fingerprint, verify_receipt
 from sluice.config.schema import (
     AdapConfig,
     AuditConfig,
-    DetectorToggle,
     DetectorsConfig,
+    DetectorToggle,
     PolicyConfig,
     PolicyMatch,
     PolicyRule,
@@ -309,3 +309,175 @@ async def test_fail_open_downgrades_a_bad_signature(tmp_path):
     assert events[0].adap is not None
     assert events[0].adap["verified"] == "unverified"
     assert events[0].adap["verify_reason"] == "bad_signature"
+
+
+def _well_formed_receipt(tmp_path, *, overrides: dict | None = None):
+    """Mint a signed receipt whose fields match the Alice extract used by _request."""
+
+    import rfc8785
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    private = Ed25519PrivateKey.generate()
+    public_pem = private.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    path = tmp_path / "adap-public.pem"
+    path.write_bytes(public_pem)
+    from sluice.adap import verifier as verifier_mod
+
+    verifier_mod._CACHE.pop(str(path), None)
+
+    extract = _adap("user:alice")
+    payload = json.loads(_request("user:alice"))
+    import hashlib as _hashlib
+    canonical_params = rfc8785.dumps(payload["params"])
+    param_bytes = canonical_params if isinstance(canonical_params, bytes) else canonical_params.encode()
+    intent_hash = "sha256:" + _hashlib.sha256(param_bytes).hexdigest()
+    body = {
+        "kind": "adap.receipt",
+        "receiptId": extract["receipt_id"],
+        "issuerKeyId": public_key_fingerprint(load_public_key(path)),
+        "principalId": extract["principal_id"],
+        "agentId": extract["agent_id"],
+        "callId": extract["call_id"],
+        "intentHash": intent_hash,
+        "policyContentHash": extract["policy_content_hash"],
+        "decision": "ALLOW",
+    }
+    if overrides:
+        body.update(overrides)
+    raw = rfc8785.dumps({k: v for k, v in body.items() if k != "signature"})
+    signed = raw if isinstance(raw, bytes) else raw.encode()
+    body["signature"] = private.sign(signed).hex()
+    payload["_adap"]["intent_hash"] = intent_hash
+    return path, body, json.dumps(payload)
+
+
+@pytest.mark.asyncio
+async def test_require_allow_blocks_a_signed_deny_receipt(tmp_path):
+    path, receipt, raw = _well_formed_receipt(tmp_path, overrides={"decision": "DENY"})
+    cfg = _cfg([]).model_copy(
+        update={
+            "adap": AdapConfig(
+                enabled=True,
+                verify_signatures=True,
+                public_key_path=str(path),
+                fail_closed_on_verify=True,
+                require_allow=True,
+            ),
+        }
+    )
+    payload = json.loads(raw)
+    payload["_adap_receipt"] = receipt
+    pipe = Pipeline(cfg)
+    _body, violation = await pipe.inspect_request(
+        json.dumps(payload), session_id="s", upstream="echo"
+    )
+    assert violation is not None
+    assert violation.action == "block"
+    assert violation.rule == "adap.signature"
+
+
+@pytest.mark.asyncio
+async def test_intent_hash_mismatch_blocks_a_replay_with_swapped_body(tmp_path):
+    path, receipt, raw = _well_formed_receipt(tmp_path)
+    tampered = json.loads(raw)
+    tampered["params"]["arguments"]["body"] = "different body than the one authorized"
+    tampered["_adap_receipt"] = receipt
+    cfg = _cfg([]).model_copy(
+        update={
+            "adap": AdapConfig(
+                enabled=True,
+                verify_signatures=True,
+                public_key_path=str(path),
+                fail_closed_on_verify=True,
+                bind_intent_hash=True,
+            ),
+        }
+    )
+    pipe = Pipeline(cfg)
+    _body, violation = await pipe.inspect_request(
+        json.dumps(tampered), session_id="s", upstream="echo"
+    )
+    assert violation is not None and violation.action == "block"
+
+
+@pytest.mark.asyncio
+async def test_extract_receipt_mismatch_blocks_a_swapped_principal(tmp_path):
+    path, receipt, raw = _well_formed_receipt(tmp_path)
+    payload = json.loads(raw)
+    payload["_adap"]["principal_id"] = "user:eve"
+    payload["_adap_receipt"] = receipt
+    cfg = _cfg([]).model_copy(
+        update={
+            "adap": AdapConfig(
+                enabled=True,
+                verify_signatures=True,
+                public_key_path=str(path),
+                fail_closed_on_verify=True,
+            ),
+        }
+    )
+    pipe = Pipeline(cfg)
+    _body, violation = await pipe.inspect_request(
+        json.dumps(payload), session_id="s", upstream="echo"
+    )
+    assert violation is not None and violation.action == "block"
+
+
+@pytest.mark.asyncio
+async def test_good_receipt_passes_all_four_checks(tmp_path):
+    path, receipt, raw = _well_formed_receipt(tmp_path)
+    payload = json.loads(raw)
+    payload["_adap_receipt"] = receipt
+    cfg = _cfg([]).model_copy(
+        update={
+            "adap": AdapConfig(
+                enabled=True,
+                verify_signatures=True,
+                public_key_path=str(path),
+                fail_closed_on_verify=True,
+            ),
+            "audit": AuditConfig(sink="stdout"),
+        }
+    )
+    sink = SqliteSink(SqliteAuditConfig(path=str(tmp_path / "audit.db")))
+    pipe = Pipeline(cfg, audit=sink)
+    _body, violation = await pipe.inspect_request(
+        json.dumps(payload), session_id="sess-good", upstream="echo"
+    )
+    events = await sink.events_for_session("sess-good")
+    await sink.close()
+    assert violation is None or violation.action == "pass"
+    assert events[0].adap is not None
+    assert events[0].adap["verified"] is True
+    assert "delegation_chain_hash" in events[0].adap
+
+
+def test_delegation_chain_hash_is_deterministic():
+    ctx = parse_adap_context(_request("user:alice"))
+    assert ctx is not None
+    again = parse_adap_context(_request("user:alice"))
+    assert again is not None
+    assert ctx.delegation_chain_hash == again.delegation_chain_hash
+    assert ctx.delegation_chain_hash.startswith("sha256:")
+
+
+def test_authority_hop_header_locks_the_proxy(monkeypatch):
+    from sluice.adap.ingress import authority_hop_blocked
+
+    cfg = AdapConfig(
+        enabled=True,
+        trusted_hop_header="X-Sluice-Authority",
+        trusted_hop_secret_env="SLUICE_HOP_SECRET",
+    )
+    monkeypatch.setenv("SLUICE_HOP_SECRET", "s3cret")
+
+    assert authority_hop_blocked(cfg, {"X-Sluice-Authority": "s3cret"}) is None
+    assert authority_hop_blocked(cfg, {}) == "trusted_hop_header_missing"
+    assert authority_hop_blocked(cfg, {"X-Sluice-Authority": "wrong"}) == "trusted_hop_header_missing"
+
+    off = AdapConfig(enabled=True)
+    assert authority_hop_blocked(off, None) is None
