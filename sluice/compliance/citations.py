@@ -85,6 +85,9 @@ async def attach_citations(
                         text=found.text,
                         reason=None,
                         version_label=found.version_label,
+                        where=found.where,
+                        in_force=found.in_force,
+                        in_force_from=found.in_force_from,
                     )
                 )
             else:
@@ -106,7 +109,16 @@ async def attach_citations(
     auth_note = None
     if auth_failed:
         auth_note = f"DPOLens refused the token in {token_env}."
-    if total and unresolved_count == total:
+    if reasons.get("law_not_selected"):
+        hint = (
+            "A cited law is not selected on this DPOLens instance, or no law has been chosen yet."
+        )
+    elif reasons.get("rate_limited"):
+        hint = (
+            "DPOLens rate-limited this report. Retry, or raise the instance setting "
+            "rate_limit_per_minute."
+        )
+    elif total and unresolved_count == total:
         if not enabled:
             hint = "Citations were not fetched because compliance.enabled is false."
         else:

@@ -9,6 +9,9 @@ class CitationLine:
     text: str | None
     reason: str | None
     version_label: str | None = None
+    where: str | None = None
+    in_force: bool = True
+    in_force_from: str | None = None
 
 
 @dataclass

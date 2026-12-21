@@ -266,6 +266,11 @@ def _append_citations(lines: list[str], report: SessionReport, *, markdown: bool
             if line.text:
                 version = f"  (version {line.version_label})" if line.version_label else ""
                 lines.append(f"    {line.key}{version}")
+                if line.where:
+                    lines.append(f"      {line.where}")
+                if not line.in_force:
+                    starts = f"; starts {line.in_force_from}" if line.in_force_from else ""
+                    lines.append(f"      not in force on {item.as_of}{starts}")
                 for paragraph in line.text.splitlines():
                     lines.append(f"      {paragraph}")
             else:

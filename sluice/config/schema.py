@@ -6,8 +6,10 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 # DPOLens canonical keys are colon-separated segments, for example
-# ``sample-data-protection:6.1`` and ``gdpr:art-32:para-1:pt-a``.
-_CITE_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?::[A-Za-z0-9][A-Za-z0-9._-]*)+$")
+# ``sample-data-protection:6.1``, ``gdpr:art-32:para-1:pt-a``, and a policy
+# clause labelled (أ), whose segment is the Arabic letter. Segments may be
+# any non-empty run with no spaces; DPOLens's 404 decides whether the key exists.
+_CITE_KEY = re.compile(r"^[^\s:]+(?::[^\s:]+)+$")
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 

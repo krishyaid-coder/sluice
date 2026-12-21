@@ -186,7 +186,9 @@ egress:
 
 ### Citations
 
-A rule can name DPOLens clause keys. The block stores those keys and nothing else. `sluice report` fetches the text later, as of the block's date, when `compliance.enabled` is true. The API token is read from the environment variable named by `compliance.dpolens_token_env` (default `DPOLENS_TOKEN`). With compliance left off, reports look the same as they do today.
+A rule can name [DPOLens](https://github.com/alkhatibdev/dpolens) clause keys. The block stores those keys and nothing else. `sluice report` fetches the text later, as of the block's date, when `compliance.enabled` is true. The API token is read from the environment variable named by `compliance.dpolens_token_env` (default `DPOLENS_TOKEN`). With compliance left off, reports look the same as they do today.
+
+`sample-data-protection` is the made-up policy that `dpolens policy sample` publishes. Cite the keys from your own policy. A report prints where each clause sits, and marks a clause that was not yet in force on the day asked. DPOLens allows 60 requests a minute per token by default; if a long report is rate-limited, raise the instance setting `rate_limit_per_minute`.
 
 ```yaml
 policy:

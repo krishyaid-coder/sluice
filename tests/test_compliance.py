@@ -59,6 +59,11 @@ def test_rule_accepts_dpolens_keys() -> None:
     assert rule.cite == [EMAIL_KEY, LAW_KEY]
 
 
+def test_rule_accepts_a_unicode_policy_key() -> None:
+    rule = PolicyRule(detector="pii.email", action="block", cite=["سياسة:أ"])
+    assert rule.cite == ["سياسة:أ"]
+
+
 def test_malformed_cite_rejected_at_load() -> None:
     with pytest.raises(ValidationError, match="canonical key"):
         PolicyRule(detector="pii.email", action="block", cite=["not a key"])
@@ -214,6 +219,77 @@ async def test_resolver_cache_is_per_key_and_date() -> None:
 
 
 @pytest.mark.asyncio
+async def test_resolver_keeps_a_clause_that_is_not_yet_in_force() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = _clause_body(LAW_KEY, "the words that start later")
+        clause = body["clause"]
+        assert isinstance(clause, dict)
+        clause["in_force"] = False
+        clause["in_force_from"] = "2027-01-01"
+        clause["label"] = "(a)"
+        clause["law_short_name"] = "GDPR"
+        body["breadcrumb"] = [
+            {"label": "Article 32", "heading": None},
+            {"label": "1.", "heading": None},
+        ]
+        return httpx.Response(200, json=body)
+
+    found = await _resolver(handler).resolve(LAW_KEY, date(2026, 12, 14))
+    assert found.text == "the words that start later"
+    assert found.in_force is False
+    assert found.in_force_from == "2027-01-01"
+    assert found.where == "GDPR, Article 32 > 1. > (a)"
+
+
+@pytest.mark.asyncio
+async def test_resolver_409_and_law_not_selected_are_their_own_reason() -> None:
+    def conflict(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            409,
+            json={"type": "/problems/no-laws-selected", "title": "No laws chosen yet"},
+        )
+
+    refused = await _resolver(conflict).resolve(LAW_KEY, date(2026, 12, 14))
+    assert refused.reason == "law_not_selected"
+
+    def outside(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            403,
+            json={"type": "/problems/law-not-selected", "title": "Not one of this organisation's laws"},
+        )
+
+    missed = await _resolver(outside).resolve(LAW_KEY, date(2026, 12, 14))
+    assert missed.reason == "law_not_selected"
+
+
+@pytest.mark.asyncio
+async def test_resolver_retries_429_until_the_budget_runs_out() -> None:
+    calls = {"n": 0}
+
+    def recovers(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return httpx.Response(429, headers={"Retry-After": "0"})
+        return httpx.Response(200, json=_clause_body(EMAIL_KEY, "after the wait"))
+
+    found = await _resolver(recovers).resolve(EMAIL_KEY, date(2026, 12, 14))
+    assert found.text == "after the wait"
+    assert calls["n"] == 3
+
+    def limited(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"Retry-After": "1"})
+
+    resolver = ClauseResolver(
+        "http://dpolens.test",
+        "dpol_test",
+        transport=httpx.MockTransport(limited),
+        retry_budget=0,
+    )
+    missed = await resolver.resolve(EMAIL_KEY, date(2026, 12, 14))
+    assert missed.reason == "rate_limited"
+
+
+@pytest.mark.asyncio
 async def test_resolver_404_and_timeout() -> None:
     def missing(request: httpx.Request) -> httpx.Response:
         return httpx.Response(404, json={"title": "No such clause"})
@@ -266,6 +342,60 @@ async def test_report_renders_text_when_dpolens_answers() -> None:
     assert texts[LAW_KEY] in text
     assert "Citations resolved: 2 / 2" in text
     assert "unresolved" not in text
+
+
+@pytest.mark.asyncio
+async def test_report_prints_location_and_marks_a_clause_not_in_force() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = _clause_body(LAW_KEY, "the pseudonymisation and encryption of personal data;")
+        clause = body["clause"]
+        assert isinstance(clause, dict)
+        clause["in_force"] = False
+        clause["in_force_from"] = "2027-01-01"
+        clause["label"] = "(a)"
+        clause["law_short_name"] = "GDPR"
+        body["breadcrumb"] = [
+            {"label": "Article 32", "heading": None},
+            {"label": "1.", "heading": None},
+        ]
+        return httpx.Response(200, json=body)
+
+    event = _event()
+    event.cite = [LAW_KEY]
+    report = build_session_report("sess-cited", [event])
+    await attach_citations(
+        report,
+        [event],
+        enabled=True,
+        url="http://dpolens.test",
+        token="dpol_test",
+        token_env="DPOLENS_TOKEN",
+        resolver=_resolver(handler),
+    )
+    text = format_human(report)
+    assert "GDPR, Article 32 > 1. > (a)" in text
+    assert "not in force on 2026-12-14; starts 2027-01-01" in text
+    assert "the pseudonymisation and encryption of personal data;" in text
+
+
+@pytest.mark.asyncio
+async def test_report_hints_when_a_law_is_not_selected() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(409, json={"type": "/problems/no-laws-selected"})
+
+    report = build_session_report("sess-cited", [_event()])
+    await attach_citations(
+        report,
+        [_event()],
+        enabled=True,
+        url="http://dpolens.test",
+        token="dpol_test",
+        token_env="DPOLENS_TOKEN",
+        resolver=_resolver(handler),
+    )
+    text = format_human(report)
+    assert f"{LAW_KEY}  [unresolved: law_not_selected]" in text
+    assert "not selected on this DPOLens instance" in text
 
 
 @pytest.mark.asyncio

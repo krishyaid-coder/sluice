@@ -345,6 +345,9 @@ def report_to_json_dict(report: SessionReport) -> dict[str, Any]:
                             "text": line.text,
                             "reason": line.reason,
                             "version_label": line.version_label,
+                            "where": line.where,
+                            "in_force": line.in_force,
+                            "in_force_from": line.in_force_from,
                         }
                         for line in item.lines
                     ],
