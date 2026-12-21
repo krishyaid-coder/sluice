@@ -172,8 +172,15 @@ def resolve_adap_ingress(raw: str, cfg: AdapConfig) -> AdapBinding:
         return _downgrade_or_block(cfg, forwarded, extract, reason=reason)
 
     if cfg.require_allow:
-        decision = _receipt_field(receipt, "decision")
-        if decision is not None and str(decision).upper() != "ALLOW":
+        # ADAP receipts carry the verdict at ``decision.action`` (ALLOW / BLOCK
+        # / REQUIRE_HUMAN / DEFER / SIMULATE). Accept legacy shapes that stored
+        # just a string at ``decision`` as a fallback.
+        decision_block = _receipt_field(receipt, "decision")
+        if isinstance(decision_block, dict):
+            action = decision_block.get("action")
+        else:
+            action = decision_block
+        if action is not None and str(action).upper() != "ALLOW":
             return _downgrade_or_block(cfg, forwarded, extract, reason="not_allow")
 
     if cfg.bind_intent_hash:

@@ -38,11 +38,21 @@ def load_public_key(path: str) -> Ed25519PublicKey:
 
 
 def public_key_fingerprint(key: Ed25519PublicKey) -> str:
-    raw = key.public_bytes(
-        serialization.Encoding.Raw,
-        serialization.PublicFormat.Raw,
+    """Match adap-core 0.2.0's convention: sha256 over the SPKI base64url string.
+
+    adap-core writes the SPKI DER bytes as base64url, then hashes the ASCII
+    text of that encoding. Hashing the raw 32-byte Ed25519 key would produce a
+    different fingerprint and reject every real receipt.
+    """
+
+    import base64
+
+    spki_der = key.public_bytes(
+        serialization.Encoding.DER,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
     )
-    return "ed25519:" + hashlib.sha256(raw).hexdigest()[:32]
+    spki_b64url = base64.urlsafe_b64encode(spki_der).rstrip(b"=").decode("ascii")
+    return "ed25519:" + hashlib.sha256(spki_b64url.encode("ascii")).hexdigest()[:32]
 
 
 def _canonical(body: dict[str, Any]) -> bytes:
