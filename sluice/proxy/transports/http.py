@@ -89,9 +89,7 @@ def create_app(pipeline: Pipeline, router: Router, cfg: SluiceConfig | None = No
                 headers={"Mcp-Session-Id": session_id},
             )
 
-        if violation and violation.action == "redact":
-            body = json.loads(clean_raw)
-            rpc = JSONRPCRequest.model_validate(body)
+        rpc = JSONRPCRequest.model_validate(json.loads(clean_raw))
 
         try:
             upstream_response = await router.dispatch(upstream_name, rpc, session_id)
@@ -195,6 +193,37 @@ def create_app(pipeline: Pipeline, router: Router, cfg: SluiceConfig | None = No
     @app.get("/health")
     async def health():
         return {"status": "ok", "service": "sluice", "version": __version__}
+
+    @app.get("/pass/jwks.json")
+    async def pass_jwks():
+        issuer = pipeline.pass_issuer
+        if not issuer.enabled:
+            raise HTTPException(status_code=404, detail="call pass is off")
+        return issuer.jwks()
+
+    @app.post("/pass/verify")
+    async def pass_verify(request: Request):
+        issuer = pipeline.pass_issuer
+        if not issuer.enabled:
+            raise HTTPException(status_code=404, detail="call pass is off")
+        try:
+            payload = await request.json()
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid JSON")
+        token = payload.get("token") if isinstance(payload, dict) else None
+        if not isinstance(token, str) or not token:
+            raise HTTPException(status_code=400, detail="token is required")
+        once = bool(payload.get("once")) if isinstance(payload, dict) else False
+        aud = payload.get("aud") if isinstance(payload, dict) else None
+        try:
+            claims = issuer.verify_token(
+                token,
+                once=once,
+                audience=aud if isinstance(aud, str) else None,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        return {"ok": True, "claims": claims}
 
     @app.get("/")
     async def browser_root():

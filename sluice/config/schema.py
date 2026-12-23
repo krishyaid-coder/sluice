@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # DPOLens canonical keys are colon-separated segments, for example
 # ``sample-data-protection:6.1`` and ``gdpr:art-32:para-1:pt-a``.
@@ -16,7 +16,25 @@ class ProxyConfig(BaseModel):
     port: int = 4444
 
 
+class UpstreamPassConfig(BaseModel):
+    """Per-upstream pass TTL. None means inherit the global default."""
+
+    enabled: bool | None = None
+    ttl_seconds: int | None = None
+
+    @field_validator("ttl_seconds")
+    @classmethod
+    def ttl_bounds(cls, v: int | None) -> int | None:
+        if v is None:
+            return v
+        if v < 10 or v > 300:
+            raise ValueError("pass ttl_seconds must be between 10 and 300")
+        return v
+
+
 class UpstreamConfig(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     name: str
     transport: Literal["stdio", "http", "streamable_http"] = "http"
     url: str | None = None
@@ -27,6 +45,7 @@ class UpstreamConfig(BaseModel):
     tool_tags: dict[str, str] = Field(default_factory=dict)
     # memory: writes into a diary/note store that is replayed on later turns.
     kind: Literal["tools", "memory"] = "tools"
+    pass_: UpstreamPassConfig = Field(default_factory=UpstreamPassConfig, alias="pass")
 
     @field_validator("name")
     @classmethod
@@ -251,6 +270,29 @@ class LoggingConfig(BaseModel):
     format: Literal["json", "console"] = "json"
 
 
+class PassConfig(BaseModel):
+    """Short-lived signed pass on each approved tools/call.
+
+    Off by default. When on, Sluice mints an Ed25519 token bound to a receipt
+    of what this session already held, who the session is, and which rule
+    allowed the call. No database write on the mint path.
+    """
+
+    enabled: bool = False
+    key_path: str = "~/.sluice/pass.ed25519"
+    default_ttl_seconds: int = 60
+    max_held: int = 16
+    replay_cache: int = 4096
+    batch: bool = False
+
+    @field_validator("default_ttl_seconds")
+    @classmethod
+    def ttl_bounds(cls, v: int) -> int:
+        if v < 10 or v > 300:
+            raise ValueError("pass.default_ttl_seconds must be between 10 and 300")
+        return v
+
+
 class ComplianceConfig(BaseModel):
     """Optional DPOLens lookups. Off unless a config turns it on.
 
@@ -279,6 +321,8 @@ class ComplianceConfig(BaseModel):
 
 
 class SluiceConfig(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     version: int = 1
     include: list[str] = Field(default_factory=list)
     proxy: ProxyConfig = Field(default_factory=ProxyConfig)
@@ -295,6 +339,7 @@ class SluiceConfig(BaseModel):
     audit: AuditConfig = Field(default_factory=AuditConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     compliance: ComplianceConfig = Field(default_factory=ComplianceConfig)
+    pass_: PassConfig = Field(default_factory=PassConfig, alias="pass")
 
     @field_validator("upstreams")
     @classmethod

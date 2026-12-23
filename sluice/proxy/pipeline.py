@@ -11,6 +11,7 @@ from sluice.audit.preview import safe_preview
 from sluice.detectors import supply_chain
 from sluice.detectors.base import Hit, ScanContext
 from sluice.detectors.prompt_injection import PromptInjectionDetector
+from sluice.passkit.issuer import PassIssuer, attach_meta
 from sluice.policy.egress import check_egress
 from sluice.policy.engine import bootstrap_detectors, evaluate, resolve_action
 from sluice.policy.tags import is_memory_promotion
@@ -30,6 +31,7 @@ class Pipeline:
     def __init__(self, cfg: SluiceConfig, audit: AuditSink | None = None) -> None:
         self._cfg = cfg
         self._audit = audit
+        self.pass_issuer = PassIssuer(cfg)
         bootstrap_detectors()
         taint.configure(cfg)
         pseudonym_session.configure(cfg)
@@ -105,6 +107,30 @@ class Pipeline:
             return json.loads(raw).get("method")
         except (json.JSONDecodeError, AttributeError):
             return None
+
+    def _attach_pass(
+        self,
+        body: str,
+        *,
+        session_id: str,
+        upstream: str,
+        method: str | None,
+        tool: str | None,
+        violation: PolicyViolation | None,
+    ) -> str:
+        if violation and violation.action == "block":
+            return body
+        token = self.pass_issuer.mint_for_call(
+            session_id=session_id,
+            upstream=upstream,
+            method=method,
+            tool=tool,
+            rule=violation.rule if violation else "default",
+            action=violation.action if violation else "pass",
+        )
+        if not token:
+            return body
+        return attach_meta(body, token)
 
     def _preview(
         self,
@@ -335,7 +361,17 @@ class Pipeline:
                 extra_values=[("taint_leak", leak)],
             )
             log.warning(f"{violation.rule}_{violation.action}", upstream=upstream, session_id=session_id)
-            return body_reversed, violation
+            if violation.action == "block":
+                return body_reversed, violation
+            stamped = self._attach_pass(
+                body_reversed,
+                session_id=session_id,
+                upstream=upstream,
+                method=method,
+                tool=tool,
+                violation=violation,
+            )
+            return stamped, violation
 
         body, violation, hits = evaluate(body_reversed, context, self._cfg)
         if method == "tools/call" and is_memory_promotion(self._cfg, upstream, tool):
@@ -376,7 +412,17 @@ class Pipeline:
             client_ip=client_ip,
             hits=hits,
         )
-        return body, violation
+        if violation and violation.action == "block":
+            return body, violation
+        stamped = self._attach_pass(
+            body,
+            session_id=session_id,
+            upstream=upstream,
+            method=method,
+            tool=tool,
+            violation=violation,
+        )
+        return stamped, violation
 
     async def inspect_response(
         self,
