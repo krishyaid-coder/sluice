@@ -63,8 +63,26 @@ def create_app(pipeline: Pipeline, router: Router, cfg: SluiceConfig | None = No
                 detail="Missing or invalid Bearer token. Mint one in the dashboard.",
             )
 
+    def _check_authority_hop(request: Request) -> None:
+        """Lock Sluice to calls coming through the authority gate.
+
+        A no-op unless ``adap.trusted_hop_header`` is set. Returns 403 when
+        the call did not carry the expected shared secret, so an agent cannot
+        skip the authority hop by hitting Sluice directly on :8080.
+        """
+
+        if cfg is None:
+            return
+        from sluice.adap.ingress import authority_hop_blocked
+
+        headers = {k: v for k, v in request.headers.items()}
+        reason = authority_hop_blocked(cfg.adap, headers)
+        if reason is not None:
+            raise HTTPException(status_code=403, detail=f"Authority hop required: {reason}")
+
     async def _handle_proxy(upstream_name: str, request: Request) -> JSONResponse:
         _check_api_token(request)
+        _check_authority_hop(request)
         session_id = request.headers.get("Mcp-Session-Id") or new_session_id()
         client_ip = _client_ip(request)
         try:
