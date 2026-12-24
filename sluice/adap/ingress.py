@@ -75,36 +75,91 @@ def _receipt_field(receipt: dict[str, Any], *keys: str) -> Any:
     return None
 
 
+def _normalize_sha256(value: Any) -> str:
+    """Return the ``sha256:`` prefixed form of a hash value.
+
+    adap-core 0.2.0 stores content hashes as bare hex inside ``execution``
+    and ``policy``. The gateway prepends ``sha256:`` when writing the
+    ``_adap`` extract. Normalize both sides before comparing so the match
+    check does not false-mismatch on a prefix difference.
+    """
+
+    text = str(value).strip() if value is not None else ""
+    if not text:
+        return ""
+    return text if text.startswith("sha256:") else f"sha256:{text}"
+
+
 def _match_extract_to_receipt(
     extract: AdapContext, receipt: dict[str, Any]
 ) -> str | None:
-    """Return the first mismatch between extract and receipt, else None."""
+    """Return the first mismatch between extract and receipt, else None.
 
-    pairs = (
+    adap-core 0.2.0 nests the content hashes inside the ``execution`` and
+    ``policy`` blocks. Legacy top-level and snake_case keys still reconcile
+    for older fixtures. Hash fields are compared under a prefix-normalised
+    form so the gateway's ``sha256:`` tag and the receipt's bare hex line up.
+    """
+
+    plain_pairs = (
         ("receipt_id", _receipt_field(receipt, "receiptId", "receipt_id")),
         (
             "principal_id",
-            _receipt_field(receipt, "principalId", "identity.principalId", "principal_id"),
+            _receipt_field(
+                receipt, "identity.principalId", "principalId", "principal_id"
+            ),
         ),
         (
             "agent_id",
-            _receipt_field(receipt, "agentId", "identity.agentId", "agent_id"),
+            _receipt_field(receipt, "identity.agentId", "agentId", "agent_id"),
         ),
         ("call_id", _receipt_field(receipt, "callId", "call_id")),
         (
+            "policy_uri",
+            _receipt_field(receipt, "policy.uri", "policyUri", "policy_uri"),
+        ),
+    )
+    hash_pairs = (
+        (
             "intent_hash",
-            _receipt_field(receipt, "intentHash", "intent_hash"),
+            _receipt_field(
+                receipt, "execution.intentHash", "intentHash", "intent_hash"
+            ),
         ),
         (
             "policy_content_hash",
-            _receipt_field(receipt, "policyContentHash", "policy_content_hash"),
+            _receipt_field(
+                receipt,
+                "policy.contentHash",
+                "policyContentHash",
+                "policy_content_hash",
+            ),
+        ),
+        (
+            "tool_definition_hash",
+            _receipt_field(
+                receipt,
+                "execution.toolDefinitionHash",
+                "toolDefinitionHash",
+                "tool_definition_hash",
+            ),
         ),
     )
-    for name, got in pairs:
+    for name, got in plain_pairs:
         if got is None:
             continue
-        want = getattr(extract, name)
+        want = getattr(extract, name, None)
+        if want is None:
+            continue
         if str(got) != str(want):
+            return f"extract_mismatch:{name}"
+    for name, got in hash_pairs:
+        if got is None:
+            continue
+        want = getattr(extract, name, None)
+        if want is None:
+            continue
+        if _normalize_sha256(got) != _normalize_sha256(want):
             return f"extract_mismatch:{name}"
     return None
 
@@ -174,13 +229,18 @@ def resolve_adap_ingress(raw: str, cfg: AdapConfig) -> AdapBinding:
     if cfg.require_allow:
         # ADAP receipts carry the verdict at ``decision.action`` (ALLOW / BLOCK
         # / REQUIRE_HUMAN / DEFER / SIMULATE). Accept legacy shapes that stored
-        # just a string at ``decision`` as a fallback.
+        # just a string at ``decision`` as a fallback. A receipt without a
+        # decision fails closed: no action means no authorisation.
         decision_block = _receipt_field(receipt, "decision")
         if isinstance(decision_block, dict):
             action = decision_block.get("action")
         else:
             action = decision_block
-        if action is not None and str(action).upper() != "ALLOW":
+        if action is None:
+            return _downgrade_or_block(
+                cfg, forwarded, extract, reason="missing_decision"
+            )
+        if str(action).upper() != "ALLOW":
             return _downgrade_or_block(cfg, forwarded, extract, reason="not_allow")
 
     if cfg.bind_intent_hash:
