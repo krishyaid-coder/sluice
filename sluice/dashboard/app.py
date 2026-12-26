@@ -254,9 +254,30 @@ def create_dashboard(cfg: SluiceConfig, audit: AuditSink | None) -> FastAPI:
     async def signout(request: Request):
         tok = request.cookies.get(auth_mod.SESSION_COOKIE)
         auth_mod.close_session(state_conn, tok)
-        resp = RedirectResponse(url=f"{cfg.dashboard.path.rstrip('/')}/signin", status_code=303)
-        resp.delete_cookie(auth_mod.SESSION_COOKIE, path="/")
-        resp.delete_cookie(_OTP_DEV_COOKIE, path="/")
+        # When auth is off, nothing to sign out from — send the browser to the
+        # root so the user doesn't end up on a signin page that then bounces
+        # them straight back.
+        target = (
+            f"{cfg.dashboard.path.rstrip('/')}/signin"
+            if cfg.dashboard.auth.enabled
+            else f"{cfg.dashboard.path.rstrip('/')}/"
+        )
+        resp = RedirectResponse(url=target, status_code=303)
+        # Overwrite the cookies with empty values and max_age=0, matching the
+        # original attributes so browsers reliably drop them. starlette's
+        # delete_cookie() omits samesite/secure which some browsers treat as a
+        # different cookie and keep the original.
+        for name in (auth_mod.SESSION_COOKIE, _OTP_DEV_COOKIE):
+            resp.set_cookie(
+                name,
+                value="",
+                max_age=0,
+                expires=0,
+                path="/",
+                httponly=True,
+                samesite="lax",
+                secure=settings.cookie_secure,
+            )
         return resp
 
     # ---------- journal (home) ----------

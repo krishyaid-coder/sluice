@@ -48,8 +48,13 @@
 {# -------- the big refused number + stat grid -------- #}
 <div class="hero-grid">
   <aside class="hero-aside">
+    {% if auth_enabled %}
     <span class="label">Signed in</span>
     <div>{{ signed_in_as }}</div>
+    {% else %}
+    <span class="label">Mode</span>
+    <div>local</div>
+    {% endif %}
     <span class="label">Active taint sessions</span>
     <div><span class="v">{{ active_sessions }}</span></div>
     <span class="label">Events, last 24h</span>
