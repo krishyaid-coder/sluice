@@ -46,3 +46,6 @@ class AuditEvent(BaseModel):
     value_hashes: list[str] = Field(default_factory=list)
     cite: list[str] | None = None
     rpc_error: bool = False
+    # Receipt extract echoed from ``_adap``. Null when the call carried none.
+    # ``verified`` is a bool or the string "unverified", so values are not all strings.
+    adap: dict[str, Any] | None = None

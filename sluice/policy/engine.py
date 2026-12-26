@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fnmatch
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import structlog
 
@@ -22,6 +23,9 @@ from sluice.detectors.base import (
 )
 from sluice.proxy.models import PolicyViolation
 from sluice.session import pseudonym as pseudonym_session
+
+if TYPE_CHECKING:
+    from sluice.adap.context import AdapContext
 
 log = structlog.get_logger()
 
@@ -62,6 +66,7 @@ def _match_rule(
     cfg: SluiceConfig,
     source_tool: str | None = None,
     source_upstream: str | None = None,
+    adap: AdapContext | None = None,
 ) -> bool:
     from sluice.detectors.base import match_detector_pattern
     from sluice.policy.tags import tool_tag
@@ -80,6 +85,13 @@ def _match_rule(
         actual_sink = tool_tag(cfg, upstream, tool)
         if actual_sink != rule.sink_tag:
             return False
+    if rule.match is not None:
+        if adap is None:
+            return False
+        if rule.match.principal_id and adap.principal_id != rule.match.principal_id:
+            return False
+        if rule.match.agent_role and adap.agent_role != rule.match.agent_role:
+            return False
     return True
 
 
@@ -90,6 +102,7 @@ def resolve_action(
     tool: str | None,
     source_tool: str | None = None,
     source_upstream: str | None = None,
+    adap: AdapContext | None = None,
 ) -> ResolvedAction | None:
     if not hits:
         return None
@@ -106,6 +119,7 @@ def resolve_action(
                 cfg,
                 source_tool=source_tool,
                 source_upstream=source_upstream,
+                adap=adap,
             )
         ]
         if matching:
@@ -129,13 +143,14 @@ def evaluate(
     raw: str,
     context: ScanContext,
     cfg: SluiceConfig,
+    adap: AdapContext | None = None,
 ) -> tuple[str, PolicyViolation | None, list[Hit]]:
     enabled = _enabled_categories(cfg)
     hits = _filter_hits(scan_all(raw, context), enabled)
     if not hits:
         return raw, None, []
 
-    resolved = resolve_action(hits, cfg, context.upstream, context.tool)
+    resolved = resolve_action(hits, cfg, context.upstream, context.tool, adap=adap)
     if resolved is None:
         return raw, None, []
 

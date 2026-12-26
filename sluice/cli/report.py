@@ -108,6 +108,45 @@ def _outcome_line(item: SensitiveValue) -> str | None:
     )
 
 
+def _verified_word(value: object) -> str:
+    if value is True:
+        return "yes"
+    if value == "unverified":
+        return "unverified"
+    return "no"
+
+
+def _adap_lines(report: SessionReport) -> list[str]:
+    if not report.adap_events:
+        return []
+    lines = []
+    for item in report.adap_events:
+        lines.append(
+            f"Receipt: {item.get('receipt_id')} "
+            f"Principal: {item.get('principal_id')} "
+            f"Agent: {item.get('agent_id')} "
+            f"Verified: {_verified_word(item.get('verified'))}"
+        )
+    observed = len(report.adap_events)
+    verified = sum(1 for item in report.adap_events if item.get("verified") is True)
+    reasons: dict[str, int] = {}
+    for item in report.adap_events:
+        if item.get("verified") == "unverified":
+            reason = str(item.get("verify_reason") or "unspecified")
+            reasons[reason] = reasons.get(reason, 0) + 1
+    unverified = sum(reasons.values())
+    lines.append("")
+    lines.append(f"ADAP receipts observed: {observed}")
+    lines.append(f"ADAP verified: {verified} / {observed}")
+    if unverified:
+        detail = ", ".join(f"{name}: {count}" for name, count in sorted(reasons.items()))
+        lines.append(f"ADAP unverified: {unverified} ({detail})")
+    else:
+        lines.append("ADAP unverified: 0")
+    lines.append("")
+    return lines
+
+
 def format_human(report: SessionReport) -> str:
     if report.empty:
         return f"Session {report.session_id} has no events."
@@ -129,6 +168,7 @@ def format_human(report: SessionReport) -> str:
         f"  {'Orphan reads'.ljust(_LABEL_WIDTH)}{report.traffic.orphan_reads}",
         "",
     ]
+    lines.extend(_adap_lines(report))
 
     if report.sensitive_values:
         lines.append("Sensitive values (hashes only)")
@@ -187,6 +227,7 @@ def format_markdown(report: SessionReport) -> str:
         f"- Orphan reads: {report.traffic.orphan_reads}",
         "",
     ]
+    lines.extend(_adap_lines(report))
 
     if report.sensitive_values:
         lines.append("### Sensitive values (hashes only)")
