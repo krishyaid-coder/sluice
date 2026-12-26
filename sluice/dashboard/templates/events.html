@@ -37,18 +37,18 @@
       <td><span class="badge {{ event.action }}">{{ event.action }}</span></td>
       <td>{{ event.upstream }}</td>
       <td>{{ event.direction }}</td>
-      <td>{{ event.method or '—' }}</td>
-      <td>{{ event.tool or '—' }}</td>
+      <td>{{ event.method or '·' }}</td>
+      <td>{{ event.tool or '·' }}</td>
       <td>{{ event.detectors | join(', ') }}</td>
-      <td>{{ event.rule or '—' }}</td>
+      <td>{{ event.rule or '·' }}</td>
       <td class="adap-cell">
         {% if event.adap %}
           <span class="adap-pill {% if event.adap.verified == true %}ok{% elif event.adap.verified == 'unverified' %}bad{% else %}off{% endif %}">
             {% if event.adap.verified == true %}✓{% elif event.adap.verified == 'unverified' %}!{% else %}·{% endif %}
-            <span class="adap-rid">{{ event.adap.receipt_id or '—' }}</span>
+            <span class="adap-rid">{{ event.adap.receipt_id or '·' }}</span>
           </span>
         {% else %}
-          <span class="adap-none">—</span>
+          <span class="adap-none">·</span>
         {% endif %}
       </td>
     </tr>
@@ -56,12 +56,12 @@
     <tr class="adap-detail" hidden>
       <td colspan="9">
         <div class="adap-grid">
-          <div><span class="k">receipt</span><span class="v">{{ event.adap.receipt_id or '—' }}</span></div>
-          <div><span class="k">principal</span><span class="v">{{ event.adap.principal_id or '—' }}</span></div>
-          <div><span class="k">agent</span><span class="v">{{ event.adap.agent_id or '—' }}</span> <span class="v-sub">({{ event.adap.agent_role or '—' }})</span></div>
-          <div><span class="k">call id</span><span class="v">{{ event.adap.call_id or '—' }}</span></div>
+          <div><span class="k">receipt</span><span class="v">{{ event.adap.receipt_id or '·' }}</span></div>
+          <div><span class="k">principal</span><span class="v">{{ event.adap.principal_id or '·' }}</span></div>
+          <div><span class="k">agent</span><span class="v">{{ event.adap.agent_id or '·' }}</span> <span class="v-sub">({{ event.adap.agent_role or '·' }})</span></div>
+          <div><span class="k">call id</span><span class="v">{{ event.adap.call_id or '·' }}</span></div>
           <div><span class="k">verified</span><span class="v">{{ event.adap.verified }}{% if event.adap.verify_reason %} · {{ event.adap.verify_reason }}{% endif %}</span></div>
-          <div><span class="k">policy</span><span class="v">{{ event.adap.policy_content_hash or '—' }}</span></div>
+          <div><span class="k">policy</span><span class="v">{{ event.adap.policy_content_hash or '·' }}</span></div>
         </div>
       </td>
     </tr>
