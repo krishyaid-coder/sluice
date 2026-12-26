@@ -1,0 +1,85 @@
+# Demo config for Docker Compose. Mirrors tools/demo/config.yaml but uses
+# compose service names and container-side paths.
+
+version: 1
+
+proxy:
+  host: 0.0.0.0
+  port: 7000
+
+upstreams:
+  - name: demo
+    transport: http
+    # Compose service name of the fake MCP upstream sidecar.
+    url: http://demo-upstream:9100/
+    tool_tags:
+      filesystem.read_file:      read
+      filesystem.list_changed:   read
+      crm.list_accounts:         read
+      tests.run:                 internal-write
+      github.read_issue:         read
+      web.post:                  public-write
+
+routing:
+  default: demo
+
+detectors:
+  secrets:
+    enabled: true
+  pii:
+    enabled: true
+  prompt_injection:
+    enabled: true
+  tool_poisoning:
+    enabled: true
+  supply_chain:
+    enabled: false
+
+policy:
+  rules:
+    - detector: secrets.*
+      action: flag
+      preset_source: demo-secrets
+    - detector: taint_leak
+      source_tag: read
+      sink_tag: public-write
+      action: block
+      preset_source: demo-taint
+
+taint:
+  enabled: true
+
+egress:
+  enabled: true
+
+adap:
+  enabled: true
+  verify_signatures: true
+  # Keypair is a volume-mounted directory that the host-side harness writes to
+  # on first run. See docker-compose.demo.yaml for the bind mount.
+  public_key_path: /app/tools/demo/keys/adap-public.pem
+  fail_closed_on_verify: true
+  require_allow: true
+  bind_intent_hash: true
+
+dashboard:
+  enabled: true
+  path: /_sluice
+  # Demo-only static token. The gate binds 0.0.0.0, so Sluice's validator
+  # refuses to start without either a token or auth. For the rehearsal we
+  # want the browser to land on the Journal with no sign-in, so a short
+  # throwaway token is fine. Never use this token in a real deployment.
+  token: "demo-tue-token-rotate-before-use"
+  auth:
+    enabled: false
+    allowed_emails: []
+    state_db: /data/dashboard-demo.db
+    cookie_secure: false
+
+audit:
+  sink: sqlite
+  sqlite:
+    path: /data/audit-demo.sqlite
+
+logging:
+  level: info

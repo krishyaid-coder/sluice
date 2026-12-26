@@ -29,6 +29,7 @@ Run with:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -40,8 +41,10 @@ sys.path.insert(0, str(HERE.parent.parent))
 
 from tools.demo.harness import Authority  # noqa: E402
 
-SLUICE = "http://127.0.0.1:7000/"
-SESSION_ID = "demo-tue-01"
+# Override via SLUICE_URL. Default fits bare-host runs; inside the compose
+# network set it to http://sluice:7000/.
+SLUICE = os.environ.get("SLUICE_URL", "http://127.0.0.1:7000/").rstrip("/") + "/"
+SESSION_ID = os.environ.get("DEMO_SESSION_ID", "demo-tue-01")
 
 
 def call(auth: Authority, *, method: str, params: dict) -> dict:
@@ -109,11 +112,13 @@ def main() -> int:
     print(f"Issuer key id:      {auth.issuer_key_id}")
 
     # Preflight: is the gate up?
+    health_url = SLUICE.rstrip("/") + "/health"
     try:
-        requests.get("http://127.0.0.1:7000/health", timeout=2)
+        requests.get(health_url, timeout=2)
     except Exception as exc:
-        print(f"\n!! Sluice gate isn't responding on 127.0.0.1:7000 — {exc}")
+        print(f"\n!! Sluice gate isn't responding at {health_url} — {exc}")
         print("   Start it with:  python -m sluice serve --config tools/demo/config.yaml")
+        print("   Or set SLUICE_URL to point at a running gate.")
         return 1
 
     # ---- ACT 1 ----------------------------------------------------------

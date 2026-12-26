@@ -1,0 +1,66 @@
+# Demo overlay for the Sluice × ADAP rehearsal.
+#
+# Adds three services:
+#   demo-keygen   — one-shot. Mints the Ed25519 keypair into tools/demo/keys/
+#                   on first run. Sluice depends on it, so it always finishes
+#                   before the gate starts.
+#   demo-upstream — long-running. The fake MCP tool server (tools/demo/upstream.py).
+#   demo-drive    — one-shot. Runs tools/demo/drive.py against the gate.
+#                   Started on command with `docker compose run --rm demo-drive`.
+#
+# Overrides:
+#   sluice — swap its config for tools/demo/config.docker.yaml and bind-mount
+#            tools/demo/keys so the harness and the gate share the keypair.
+#
+# One run, zero host Python:
+#   docker compose -f docker-compose.yaml -f docker-compose.demo.yaml up -d --build
+#   docker compose -f docker-compose.yaml -f docker-compose.demo.yaml run --rm demo-drive
+#   open http://localhost:7777/_sluice/events
+
+services:
+  demo-keygen:
+    image: sluice:latest
+    container_name: sluice-demo-keygen
+    entrypoint: ["python", "/app/tools/demo/harness.py"]
+    command: []
+    volumes:
+      - ./tools/demo/keys:/app/tools/demo/keys
+    restart: "no"
+
+  sluice:
+    environment:
+      SLUICE_CONFIG: "/app/tools/demo/config.docker.yaml"
+    volumes:
+      # Mount the whole demo directory so config and tool edits are picked up
+      # without a rebuild. Keys stay readable too.
+      - ./tools/demo:/app/tools/demo
+    depends_on:
+      demo-keygen:
+        condition: service_completed_successfully
+      demo-upstream:
+        condition: service_started
+      mailpit:
+        condition: service_started
+
+  demo-upstream:
+    image: sluice:latest
+    container_name: sluice-demo-upstream
+    entrypoint: ["python", "/app/tools/demo/upstream.py", "--port", "9100"]
+    command: []
+    restart: unless-stopped
+    expose:
+      - "9100"
+
+  demo-drive:
+    image: sluice:latest
+    container_name: sluice-demo-drive
+    profiles: ["drive"]
+    entrypoint: ["python", "/app/tools/demo/drive.py"]
+    command: []
+    environment:
+      SLUICE_URL: "http://sluice:7000"
+    volumes:
+      - ./tools/demo/keys:/app/tools/demo/keys:ro
+    depends_on:
+      sluice:
+        condition: service_started
