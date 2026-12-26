@@ -1,32 +1,37 @@
 {% extends "base.html" %}
 {% block body %}
-<section class="auth-split">
-  {% include "_auth_intro.html" %}
-  <div class="auth-panel">
-    <p class="gate-kicker">Sign in</p>
-    <h2>Enter your email.</h2>
-    <p class="gate-lead">
-      {% if mailer_real %}
-        We will send a six-digit code to that address.
-      {% else %}
-        On this computer the next page shows the code. No Gmail setup.
-      {% endif %}
-    </p>
+<section class="auth-card">
+  <div class="auth-mark">{% include "_gate_mark.html" %}</div>
+  <p class="auth-kicker">Sign in</p>
+  <h2>Enter your email</h2>
+  <p class="auth-lead">
+    {% if mailer_real %}
+      We'll send a six-digit code to that address
+    {% else %}
+      On this machine the next page shows the code. No Gmail setup
+    {% endif %}
+  </p>
 
-    <form method="post" action="{{ mount }}/signin" class="form-card">
-      <label class="form-label" for="email">Email address</label>
+  <form method="post" action="{{ mount }}/signin" class="form-card">
+    <div>
+      <label class="form-label" for="email">Email</label>
       <input class="form-input" type="email" name="email" id="email"
              placeholder="you@company.com" required autofocus value="{{ email or '' }}">
-      {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
-      <button class="form-submit" type="submit">Continue</button>
-      <p class="form-note">
-        {% if mailer_real %}
-          Code will arrive in your inbox within a few seconds.
-        {% else %}
-          The address is only a label for this session. Mail is not sent unless you later set SMTP.
-        {% endif %}
-      </p>
-    </form>
+    </div>
+    {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+    <button class="form-submit" type="submit">Continue</button>
+    <p class="form-note">
+      {% if mailer_real %}
+        Code arrives in your inbox within a few seconds
+      {% else %}
+        The address is only a session label. Mail is not sent unless you set SMTP
+      {% endif %}
+    </p>
+  </form>
+
+  <div class="auth-foot">
+    <span>sluice · local mcp gate</span>
+    <span>v{{ version }}</span>
   </div>
 </section>
 {% endblock %}

@@ -1,0 +1,44 @@
+<aside class="sidebar">
+  <div class="sidebar-head">
+    {% include "_gate_mark.html" %}
+    <div class="wordmark">sluice<span class="sub">v{{ version }}</span></div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a href="{{ mount }}/" class="{% if request.url.path.rstrip('/').endswith('_sluice') %}is-active{% endif %}">Journal</a>
+    <a href="{{ mount }}/traffic"  class="{% if '/traffic'  in request.url.path %}is-active{% endif %}">Traffic</a>
+    <a href="{{ mount }}/events"   class="{% if '/events'   in request.url.path %}is-active{% endif %}">Events</a>
+    <a href="{{ mount }}/sessions" class="{% if '/sessions' in request.url.path %}is-active{% endif %}">Sessions</a>
+    <a href="{{ mount }}/workmap"  class="{% if '/workmap'  in request.url.path %}is-active{% endif %}">Workmap</a>
+
+    <div class="sidebar-nav-section">Operate</div>
+    <a href="{{ mount }}/tokens"   class="{% if '/tokens'   in request.url.path %}is-active{% endif %}">Tokens</a>
+    <a href="{{ mount }}/connect"  class="{% if '/connect'  in request.url.path %}is-active{% endif %}">Connect</a>
+    <a href="{{ mount }}/features" class="{% if '/features' in request.url.path %}is-active{% endif %}">Features</a>
+  </nav>
+
+  <div class="sidebar-foot">
+    <div class="sidebar-foot-row">
+      <span>gate</span>
+      <span class="v on">online</span>
+    </div>
+    <div class="sidebar-foot-row">
+      <span>auth</span>
+      <span class="v {% if auth_enabled %}on{% else %}off{% endif %}">
+        {% if auth_enabled %}on{% else %}off{% endif %}
+      </span>
+    </div>
+    <div class="sidebar-foot-row">
+      <span>mail</span>
+      <span class="v {% if mailer_real %}on{% else %}off{% endif %}">
+        {% if mailer_real %}smtp{% else %}stdout{% endif %}
+      </span>
+    </div>
+    {% if signed_in_as %}
+    <div class="sidebar-foot-user" title="{{ signed_in_as }}">{{ signed_in_as }}</div>
+    <form method="post" action="{{ mount }}/signout" style="margin-top:4px;">
+      <button class="linklike" type="submit" style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);background:none;border:0;cursor:pointer;padding:0;">Sign out</button>
+    </form>
+    {% endif %}
+  </div>
+</aside>

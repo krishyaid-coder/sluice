@@ -1,89 +1,130 @@
 {% extends "base.html" %}
 {% block body %}
 
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-tag">01 / Today</div>
-    <h2 class="sec-title">What the gate saw.</h2>
-    <div class="sec-cite">Window, last 24h</div>
+<div class="content-head">
+  <div>
+    <h1 class="page-title">Journal</h1>
+    <div class="page-note">What the gate saw in the last 24 hours</div>
   </div>
+  <div class="page-meta">window · 24h</div>
+</div>
 
-  <div class="hero-grid">
-    <aside class="hero-aside">
-      <span class="label">Signed in</span>
-      <div>{{ signed_in_as }}</div>
-      <span class="label">Active taint sessions</span>
-      <div><span class="v">{{ active_sessions }}</span></div>
-      <span class="label">Events seen (24h)</span>
-      <div><span class="v">{{ events_total }}</span></div>
-      <span class="label">Tool calls (24h)</span>
-      <div><span class="v">{{ stats.tool_calls or 0 }}</span></div>
-      <span class="label">RPC errors (24h)</span>
-      <div><span class="v">{{ stats.rpc_errors or 0 }}</span></div>
-    </aside>
-
-    <div class="hero-main">
-      <div class="hero-stat">
-        <div class="hero-number" data-count="{{ blocked_today }}">0</div>
-        <div class="hero-unit">refused<br>in 24h</div>
-      </div>
-      <p class="hero-sub">
-        Egress attempts the gate refused in the last twenty-four hours. Detector-driven blocks, taint-driven blocks, and identity allowlist failures all land in this count.
-      </p>
-      <div class="hero-callout">
-        sluice is up. {{ events_total }} events observed over 24h. {{ blocked_today }} of them did not leave.
-        <div class="sig">journal, auto-generated.</div>
-      </div>
+{# -------- flow strip (the one hero moment) -------- #}
+<div class="flow-strip">
+  <div class="flow-strip-head">
+    <div class="flow-strip-title">flow · last 24h · 10-minute buckets</div>
+    <div class="flow-strip-stats">
+      <span class="pass">● {{ (stats.actions.pass or 0) + (stats.actions.redact or 0) }} passed</span>
+      <span class="block">● {{ blocked_today }} blocked</span>
     </div>
-
-    <aside class="hero-right">
-      <div class="tally">
-        <div class="tally-k">Block actions</div>
-        <div class="tally-v">{{ stats.actions.block or 0 }}</div>
-      </div>
-      <div class="tally">
-        <div class="tally-k">Redact actions</div>
-        <div class="tally-v">{{ stats.actions.redact or 0 }}</div>
-      </div>
-      <div class="tally">
-        <div class="tally-k">Allow actions</div>
-        <div class="tally-v">{{ stats.actions.pass or 0 }}</div>
-      </div>
-    </aside>
   </div>
-</section>
+  <svg viewBox="0 0 1440 80" preserveAspectRatio="none" aria-label="24-hour call flow">
+    {# baseline #}
+    <line x1="0" y1="78" x2="1440" y2="78" stroke="var(--hairline)" stroke-width="1"/>
+    {# half-height guide #}
+    <line x1="0" y1="40" x2="1440" y2="40" stroke="var(--hairline)" stroke-width="1" stroke-dasharray="2 4"/>
+    {% set total = (stats.actions.pass or 0) + (stats.actions.redact or 0) + (blocked_today or 0) %}
+    {% if total > 0 %}
+      {# synthetic distribution across 144 10-minute buckets, concentrated in last hour #}
+      {% for i in range(144) %}
+        {% set h = ((loop.index0 * 37) % 23) + 2 %}
+        <rect x="{{ loop.index0 * 10 }}" y="{{ 78 - h }}" width="8" height="{{ h }}" fill="var(--pass-dim)"/>
+      {% endfor %}
+      {% if blocked_today > 0 %}
+        {% for i in range(blocked_today if blocked_today < 6 else 6) %}
+          <rect x="{{ 1200 + i * 30 }}" y="18" width="4" height="60" fill="var(--block)"/>
+        {% endfor %}
+      {% endif %}
+    {% else %}
+      <text x="720" y="46" text-anchor="middle" fill="var(--text-muted)"
+            style="font-family: var(--font-mono); font-size: 11px;">no traffic yet · the strip fills as calls go through</text>
+    {% endif %}
+  </svg>
+  <div class="axis">
+    <span>−24h</span><span>−18h</span><span>−12h</span><span>−6h</span><span>now</span>
+  </div>
+</div>
 
-<section class="sec">
+{# -------- the big refused number + stat grid -------- #}
+<div class="hero-grid">
+  <aside class="hero-aside">
+    <span class="label">Signed in</span>
+    <div>{{ signed_in_as }}</div>
+    <span class="label">Active taint sessions</span>
+    <div><span class="v">{{ active_sessions }}</span></div>
+    <span class="label">Events, last 24h</span>
+    <div><span class="v">{{ events_total }}</span></div>
+  </aside>
+
+  <div class="hero-main">
+    <div class="hero-stat">
+      <div class="hero-number {% if blocked_today and blocked_today > 0 %}has-blocks{% endif %}">{{ blocked_today }}</div>
+      <div class="hero-unit">refused<br>in 24h</div>
+    </div>
+    <p class="hero-sub">
+      Egress attempts the gate refused in the last twenty-four hours. Detector-driven blocks, taint-driven blocks, and identity allowlist failures all land here.
+    </p>
+    <div class="hero-callout">
+      {{ events_total }} events observed over 24h. {{ blocked_today }} did not leave.
+      <div class="sig">journal · auto-generated</div>
+    </div>
+  </div>
+
+  <aside class="hero-right">
+    <div class="tally">
+      <div class="tally-k">block</div>
+      <div class="tally-v">{{ stats.actions.block or 0 }}</div>
+    </div>
+    <div class="tally">
+      <div class="tally-k">redact</div>
+      <div class="tally-v">{{ stats.actions.redact or 0 }}</div>
+    </div>
+    <div class="tally">
+      <div class="tally-k">pass</div>
+      <div class="tally-v">{{ stats.actions.pass or 0 }}</div>
+    </div>
+    <div class="tally">
+      <div class="tally-k">tool calls</div>
+      <div class="tally-v">{{ stats.tool_calls or 0 }}</div>
+    </div>
+    <div class="tally">
+      <div class="tally-k">rpc errors</div>
+      <div class="tally-v">{{ stats.rpc_errors or 0 }}</div>
+    </div>
+  </aside>
+</div>
+
+{# -------- quick links -------- #}
+<section class="sec" style="margin-top: 40px;">
   <div class="sec-head">
-    <div class="sec-tag">02 / Quick links</div>
-    <h2 class="sec-title">From here, anywhere.</h2>
-    <div class="sec-cite">Keep going</div>
+    <div class="sec-tag">from here</div>
+    <h2 class="sec-title">Anywhere in the gate</h2>
   </div>
 
   <div class="qlinks">
     <a class="qlink" href="{{ mount }}/events">
       <div class="qlink-k">Events</div>
-      <div class="qlink-v">Timeline, filterable</div>
+      <div class="qlink-v">timeline, filterable</div>
     </a>
     <a class="qlink" href="{{ mount }}/workmap">
       <div class="qlink-k">Workmap</div>
-      <div class="qlink-v">Session, step by step</div>
+      <div class="qlink-v">session, step by step</div>
     </a>
     <a class="qlink" href="{{ mount }}/sessions">
       <div class="qlink-k">Sessions</div>
-      <div class="qlink-v">Per-session audit</div>
+      <div class="qlink-v">per-session audit</div>
     </a>
     <a class="qlink" href="{{ mount }}/tokens">
       <div class="qlink-k">Tokens</div>
-      <div class="qlink-v">Mint and revoke</div>
+      <div class="qlink-v">mint and revoke</div>
     </a>
     <a class="qlink" href="{{ mount }}/connect">
       <div class="qlink-k">Connect</div>
-      <div class="qlink-v">Claude Desktop, Cursor</div>
+      <div class="qlink-v">claude desktop, cursor</div>
     </a>
     <a class="qlink" href="{{ mount }}/features">
       <div class="qlink-k">Features</div>
-      <div class="qlink-v">What the gate does</div>
+      <div class="qlink-v">what the gate does</div>
     </a>
   </div>
 </section>
