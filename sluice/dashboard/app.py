@@ -264,7 +264,7 @@ def create_dashboard(cfg: SluiceConfig, audit: AuditSink | None) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request):
         if cfg.dashboard.auth.enabled and current_email(request) is None:
-            return RedirectResponse(url=f"{cfg.dashboard.path.rstrip('/')}/signin", status_code=302)
+            return tmpl(request, "intro.html", {"title": "Sluice", "error": None})
 
         stats = (
             await sqlite.stats_last_24h()

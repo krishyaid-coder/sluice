@@ -1,40 +1,52 @@
 {% extends "base.html" %}
 {% block body %}
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-tag">Traffic</div>
-    <h2 class="sec-title">Counts, not usefulness.</h2>
-    <div class="sec-cite">Latest session</div>
+
+<div class="content-head">
+  <div>
+    <h1 class="page-title">Traffic</h1>
+    <div class="page-note">Counts, not usefulness</div>
   </div>
-  {% if report %}
-  <section class="kpis">
-    <div class="kpi"><div class="n">{{ report.traffic.tool_calls }}</div><div class="l">Tool calls</div></div>
-    <div class="kpi"><div class="n">{{ report.traffic.blocked }}</div><div class="l">Blocked</div></div>
-    <div class="kpi"><div class="n">{{ report.traffic.tool_errors }}</div><div class="l">Tool errors</div></div>
-    <div class="kpi"><div class="n">{{ report.traffic.retries }}</div><div class="l">Immediate retries</div></div>
-    <div class="kpi"><div class="n">{{ report.traffic.orphan_reads }}</div><div class="l">Orphan reads</div></div>
-  </section>
-  <p class="muted">Session {{ report.session_id }}</p>
-  <table>
+  <div class="page-meta">latest session</div>
+</div>
+
+{% if report %}
+  <div class="wmap-kpis" style="margin-bottom:24px;">
+    <div class="kpi"><div class="n">{{ report.traffic.tool_calls }}</div><div class="l">tool calls</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.blocked }}</div><div class="l">blocked</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.tool_errors }}</div><div class="l">tool errors</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.retries }}</div><div class="l">immediate retries</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.orphan_reads }}</div><div class="l">orphan reads</div></div>
+    <div class="kpi"><div class="n">{{ report.traffic.by_tool|length }}</div><div class="l">distinct tools</div></div>
+  </div>
+
+  <p class="hint">session {{ report.session_id }}</p>
+
+  <table class="data-table">
     <thead>
-      <tr><th>Tool</th><th>Calls</th><th>Blocked</th><th>Tool errors</th><th>Retries</th></tr>
+      <tr>
+        <th>Tool</th>
+        <th class="num">Calls</th>
+        <th class="num">Blocked</th>
+        <th class="num">Tool errors</th>
+        <th class="num">Retries</th>
+      </tr>
     </thead>
     <tbody>
       {% for row in report.traffic.by_tool %}
       <tr>
         <td>{{ row.tool }}</td>
-        <td>{{ row.calls }}</td>
-        <td>{{ row.blocked }}</td>
-        <td>{{ row.tool_errors }}</td>
-        <td>{{ row.retries }}</td>
+        <td class="num">{{ row.calls }}</td>
+        <td class="num">{{ row.blocked }}</td>
+        <td class="num">{{ row.tool_errors }}</td>
+        <td class="num">{{ row.retries }}</td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="muted">No tool calls in this session.</td></tr>
+      <tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:32px;">No tool calls in this session</td></tr>
       {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="muted">No session in the audit log yet.</p>
-  {% endif %}
-</section>
+{% else %}
+  <div class="empty">No session in the audit log yet. Point an MCP client at this gate and the first session shows here</div>
+{% endif %}
+
 {% endblock %}
