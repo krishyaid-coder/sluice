@@ -34,3 +34,4 @@ demo/dpolens/audit.db
 .idea/
 .vscode/
 *.swpconfig.yaml.upgraded
+tools/demo/keys/

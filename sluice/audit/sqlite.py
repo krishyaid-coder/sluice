@@ -194,7 +194,7 @@ class SqliteSink(AuditSink):
         sql = (
             f"SELECT id, ts, session_id, upstream, direction, method, tool, action, "
             f"detectors, rule, redacted_preview, latency_us, preset_source, client_ip, "
-            f"propagation, value_hashes, cite, rpc_error "
+            f"propagation, value_hashes, cite, rpc_error, adap "
             f"FROM events WHERE {' AND '.join(clauses)} ORDER BY ts DESC LIMIT ?"
         )
         params.append(filter.limit)

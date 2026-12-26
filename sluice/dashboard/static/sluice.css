@@ -1104,6 +1104,53 @@ input[type="email"].form-input {
 }
 
 /* ============================================================================
+   ADAP cell on the events table
+   ============================================================================ */
+
+.adap-cell { white-space: nowrap; }
+.adap-none { color: var(--text-muted); }
+.adap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+}
+.adap-pill.ok  { color: var(--pass); border-color: rgba(62,197,140,0.3); }
+.adap-pill.bad { color: var(--block); border-color: rgba(229,105,91,0.3); }
+.adap-pill.off { color: var(--text-dim); }
+.adap-rid { color: var(--text); }
+.adap-pill.ok .adap-rid, .adap-pill.bad .adap-rid { color: inherit; }
+
+tr.has-adap:hover { background: rgba(255,255,255,0.02); }
+
+tr.adap-detail td {
+  background: var(--raised);
+  padding: 16px 20px;
+  border-top: 1px solid var(--hairline);
+}
+.adap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 32px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.adap-grid .k {
+  display: inline-block;
+  width: 88px;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.adap-grid .v { color: var(--text); }
+.adap-grid .v-sub { color: var(--text-dim); margin-left: 4px; }
+
+/* ============================================================================
    Intro splash (pre-sign-in)
    ============================================================================ */
 

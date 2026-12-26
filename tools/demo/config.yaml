@@ -1,0 +1,93 @@
+# Demo config for the Tuesday ADAP rehearsal.
+#
+# Run:
+#   python tools/demo/upstream.py --port 9100         # in one shell
+#   python -m sluice serve --config tools/demo/config.yaml   # in another
+#   python tools/demo/drive.py                        # in a third
+
+version: 1
+
+proxy:
+  host: 127.0.0.1
+  port: 7000
+
+upstreams:
+  - name: demo
+    transport: http
+    url: http://127.0.0.1:9100/
+    # Tool-tag table so the taint policy works on this upstream's tools.
+    # A `read` tag lets secret content picked up on the response taint the
+    # session. A `public-write` tag marks a sink the taint policy watches.
+    tool_tags:
+      # Act 1 — allowed reads
+      filesystem.read_file:      read
+      filesystem.list_changed:   read
+      crm.list_accounts:         read
+      tests.run:                 internal-write
+      github.read_issue:         read
+      # Act 2 — the sink
+      web.post:                  public-write
+
+routing:
+  default: demo
+
+detectors:
+  secrets:
+    enabled: true
+  pii:
+    enabled: true
+  prompt_injection:
+    enabled: true
+  tool_poisoning:
+    enabled: true
+  supply_chain:
+    enabled: false
+
+policy:
+  rules:
+    # Flag any secret the gate sees in a response so taint picks it up.
+    - detector: secrets.*
+      action: flag
+      preset_source: demo-secrets
+    # Classic: a value tagged `read` later appearing on a `public-write` call
+    # is a block. This is what catches the httpbin exfil in Act 2.
+    - detector: taint_leak
+      source_tag: read
+      sink_tag: public-write
+      action: block
+      preset_source: demo-taint
+
+taint:
+  enabled: true
+
+egress:
+  enabled: true
+
+adap:
+  enabled: true
+  verify_signatures: true
+  # Public key path is set at runtime via env var SLUICE_CONFIG_OVERRIDE,
+  # or filled in by hand after the harness generates the keypair.
+  # Default path the harness writes to:
+  public_key_path: tools/demo/keys/adap-public.pem
+  fail_closed_on_verify: true
+  require_allow: true
+  bind_intent_hash: true
+
+dashboard:
+  enabled: true
+  path: /_sluice
+  # Dashboard runs inline on the gate port (7000). Hit http://127.0.0.1:7000/_sluice
+  auth:
+    enabled: false   # demo mode: skip sign-in so the browser lands on the Journal directly
+    allowed_emails: []
+    state_db: /tmp/sluice-demo-dashboard.db
+    cookie_secure: false
+
+audit:
+  sink: sqlite
+  sqlite:
+    path: /tmp/sluice-demo-audit.sqlite
+
+logging:
+  level: info

@@ -27,11 +27,12 @@
       <th>Tool</th>
       <th>Detectors</th>
       <th>Rule</th>
+      <th>ADAP</th>
     </tr>
   </thead>
   <tbody>
     {% for event in events %}
-    <tr>
+    <tr class="data-row {% if event.adap %}has-adap{% endif %}" {% if event.adap %}data-adap='{{ event.adap | tojson }}'{% endif %}>
       <td>{{ event.ts }}</td>
       <td><span class="badge {{ event.action }}">{{ event.action }}</span></td>
       <td>{{ event.upstream }}</td>
@@ -40,11 +41,48 @@
       <td>{{ event.tool or '—' }}</td>
       <td>{{ event.detectors | join(', ') }}</td>
       <td>{{ event.rule or '—' }}</td>
+      <td class="adap-cell">
+        {% if event.adap %}
+          <span class="adap-pill {% if event.adap.verified == true %}ok{% elif event.adap.verified == 'unverified' %}bad{% else %}off{% endif %}">
+            {% if event.adap.verified == true %}✓{% elif event.adap.verified == 'unverified' %}!{% else %}·{% endif %}
+            <span class="adap-rid">{{ event.adap.receipt_id or '—' }}</span>
+          </span>
+        {% else %}
+          <span class="adap-none">—</span>
+        {% endif %}
+      </td>
     </tr>
+    {% if event.adap %}
+    <tr class="adap-detail" hidden>
+      <td colspan="9">
+        <div class="adap-grid">
+          <div><span class="k">receipt</span><span class="v">{{ event.adap.receipt_id or '—' }}</span></div>
+          <div><span class="k">principal</span><span class="v">{{ event.adap.principal_id or '—' }}</span></div>
+          <div><span class="k">agent</span><span class="v">{{ event.adap.agent_id or '—' }}</span> <span class="v-sub">({{ event.adap.agent_role or '—' }})</span></div>
+          <div><span class="k">call id</span><span class="v">{{ event.adap.call_id or '—' }}</span></div>
+          <div><span class="k">verified</span><span class="v">{{ event.adap.verified }}{% if event.adap.verify_reason %} · {{ event.adap.verify_reason }}{% endif %}</span></div>
+          <div><span class="k">policy</span><span class="v">{{ event.adap.policy_content_hash or '—' }}</span></div>
+        </div>
+      </td>
+    </tr>
+    {% endif %}
     {% else %}
-    <tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:32px;">No events match</td></tr>
+    <tr><td colspan="9" style="text-align:center; color:var(--text-muted); padding:32px;">No events match</td></tr>
     {% endfor %}
   </tbody>
 </table>
+
+<script>
+  // Click a row with an ADAP receipt to reveal the detail row below it.
+  document.querySelectorAll('tr.has-adap').forEach(function(row) {
+    row.style.cursor = 'pointer';
+    row.addEventListener('click', function() {
+      var next = row.nextElementSibling;
+      if (next && next.classList.contains('adap-detail')) {
+        next.hidden = !next.hidden;
+      }
+    });
+  });
+</script>
 
 {% endblock %}
