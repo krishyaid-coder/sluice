@@ -65,16 +65,17 @@ adap:
 dashboard:
   enabled: true
   path: /_sluice
-  # Demo-only static token. The gate binds 0.0.0.0, so Sluice's validator
-  # refuses to start without either a token or auth. For the rehearsal we
-  # want the browser to land on the Journal with no sign-in, so a short
-  # throwaway token is fine. Never use this token in a real deployment.
-  token: "demo-tue-token-rotate-before-use"
   auth:
-    enabled: false
-    allowed_emails: []
+    # Real sign-in flow for the demo stack too: intro splash → enter email →
+    # code lands in Mailpit at http://localhost:8025 → Journal with your
+    # email visible and a working Sign out in the sidebar. The ADAP wire
+    # and the three-act demo still work alongside this.
+    enabled: true
+    allowed_emails: []       # empty = any email may request a code
     state_db: /data/dashboard-demo.db
-    cookie_secure: false
+    cookie_secure: false     # set true behind HTTPS in a real deployment
+    session_lifetime_days: 30
+    otp_lifetime_minutes: 10
 
 audit:
   sink: sqlite
