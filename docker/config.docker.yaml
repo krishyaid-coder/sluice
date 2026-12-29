@@ -26,6 +26,20 @@ dashboard:
     state_db: /data/dashboard.db
   smtp:
     # Env vars (SLUICE_SMTP_*) override every field below at container start.
+    # The shipped docker-compose.yaml points SLUICE_SMTP_HOST at the mailpit
+    # sidecar so sign-in codes land in its web UI (:8025) during development.
+    #
+    # Production provider examples (set these as environment variables, not
+    # here, so secrets stay out of the image):
+    #
+    #   Resend    SLUICE_SMTP_HOST=smtp.resend.com         PORT=465 USER=resend             PASS=<api-key>
+    #   Postmark  SLUICE_SMTP_HOST=smtp.postmarkapp.com    PORT=587 USER=<server-token>     PASS=<server-token>
+    #   SES       SLUICE_SMTP_HOST=email-smtp.us-east-1.amazonaws.com PORT=587 USER=<AKIA...> PASS=<smtp-secret>
+    #   Gmail     SLUICE_SMTP_HOST=smtp.gmail.com          PORT=587 USER=<addr>             PASS=<app-password>
+    #
+    # print_fallback stays true as a safety net: a misconfigured SMTP endpoint
+    # falls back to stdout so sign-in is never silently broken. In a locked
+    # down deploy, set it to false and treat SMTP as required.
     host: ""
     port: 587
     starttls: true

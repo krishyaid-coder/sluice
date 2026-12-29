@@ -1,46 +1,88 @@
 {% extends "base.html" %}
 {% block body %}
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-tag">Events</div>
-    <h2 class="sec-title">Each inspect, hashed preview only.</h2>
-    <div class="sec-cite">Last 24h</div>
+
+<div class="content-head">
+  <div>
+    <h1 class="page-title">Events</h1>
+    <div class="page-note">Each inspect, hashed preview only</div>
   </div>
-  <form method="get" class="filters">
-    <input name="upstream" placeholder="upstream" value="{{ upstream or '' }}">
-    <input name="action" placeholder="action" value="{{ action or '' }}">
-    <input name="session_id" placeholder="session id" value="{{ session_id or '' }}">
-    <button type="submit">Filter</button>
-  </form>
-  <table>
-    <thead>
-      <tr>
-        <th>Time</th>
-        <th>Action</th>
-        <th>Upstream</th>
-        <th>Dir</th>
-        <th>Method</th>
-        <th>Tool</th>
-        <th>Detectors</th>
-        <th>Rule</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for event in events %}
-      <tr>
-        <td>{{ event.ts }}</td>
-        <td><span class="badge {{ event.action }}">{{ event.action }}</span></td>
-        <td>{{ event.upstream }}</td>
-        <td>{{ event.direction }}</td>
-        <td>{{ event.method or '-' }}</td>
-        <td>{{ event.tool or '-' }}</td>
-        <td>{{ event.detectors | join(', ') }}</td>
-        <td>{{ event.rule or '-' }}</td>
-      </tr>
-      {% else %}
-      <tr><td colspan="8" class="muted">No events match.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+  <div class="page-meta">window · 24h</div>
+</div>
+
+<form method="get" class="data-filters">
+  <input class="form-input filter-input" name="upstream" placeholder="upstream" value="{{ upstream or '' }}">
+  <input class="form-input filter-input" name="action" placeholder="action" value="{{ action or '' }}">
+  <input class="form-input filter-input" name="session_id" placeholder="session id" value="{{ session_id or '' }}">
+  <button class="btn btn-ghost" type="submit">Filter</button>
+</form>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Time</th>
+      <th>Action</th>
+      <th>Upstream</th>
+      <th>Dir</th>
+      <th>Method</th>
+      <th>Tool</th>
+      <th>Detectors</th>
+      <th>Rule</th>
+      <th>ADAP</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for event in events %}
+    <tr class="data-row {% if event.adap %}has-adap{% endif %}" {% if event.adap %}data-adap='{{ event.adap | tojson }}'{% endif %}>
+      <td>{{ event.ts }}</td>
+      <td><span class="badge {{ event.action }}">{{ event.action }}</span></td>
+      <td>{{ event.upstream }}</td>
+      <td>{{ event.direction }}</td>
+      <td>{{ event.method or '·' }}</td>
+      <td>{{ event.tool or '·' }}</td>
+      <td>{{ event.detectors | join(', ') }}</td>
+      <td>{{ event.rule or '·' }}</td>
+      <td class="adap-cell">
+        {% if event.adap %}
+          <span class="adap-pill {% if event.adap.verified == true %}ok{% elif event.adap.verified == 'unverified' %}bad{% else %}off{% endif %}">
+            {% if event.adap.verified == true %}✓{% elif event.adap.verified == 'unverified' %}!{% else %}·{% endif %}
+            <span class="adap-rid">{{ event.adap.receipt_id or '·' }}</span>
+          </span>
+        {% else %}
+          <span class="adap-none">·</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% if event.adap %}
+    <tr class="adap-detail" hidden>
+      <td colspan="9">
+        <div class="adap-grid">
+          <div><span class="k">receipt</span><span class="v">{{ event.adap.receipt_id or '·' }}</span></div>
+          <div><span class="k">principal</span><span class="v">{{ event.adap.principal_id or '·' }}</span></div>
+          <div><span class="k">agent</span><span class="v">{{ event.adap.agent_id or '·' }}</span> <span class="v-sub">({{ event.adap.agent_role or '·' }})</span></div>
+          <div><span class="k">call id</span><span class="v">{{ event.adap.call_id or '·' }}</span></div>
+          <div><span class="k">verified</span><span class="v">{{ event.adap.verified }}{% if event.adap.verify_reason %} · {{ event.adap.verify_reason }}{% endif %}</span></div>
+          <div><span class="k">policy</span><span class="v">{{ event.adap.policy_content_hash or '·' }}</span></div>
+        </div>
+      </td>
+    </tr>
+    {% endif %}
+    {% else %}
+    <tr><td colspan="9" style="text-align:center; color:var(--text-muted); padding:32px;">No events match</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<script>
+  // Click a row with an ADAP receipt to reveal the detail row below it.
+  document.querySelectorAll('tr.has-adap').forEach(function(row) {
+    row.style.cursor = 'pointer';
+    row.addEventListener('click', function() {
+      var next = row.nextElementSibling;
+      if (next && next.classList.contains('adap-detail')) {
+        next.hidden = !next.hidden;
+      }
+    });
+  });
+</script>
+
 {% endblock %}

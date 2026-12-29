@@ -1,7 +1,19 @@
-# Sluice stack. `docker compose up` gives you the gate + dashboard.
+# Sluice stack. `docker compose up` gives you the gate, the dashboard, and a
+# local SMTP catcher (mailpit) so sign-in codes land in a real inbox you can
+# open in a browser.
 #
-# Sign-in codes land in your real inbox if SLUICE_SMTP_* are set. Otherwise
-# they print to the service's stdout. Read them with `docker compose logs -f sluice`.
+# Dev loop (default):
+#   docker compose up
+#   # browse http://localhost:7777/_sluice/   and request a code
+#   # open   http://localhost:8025/           and read it
+#
+# Production: override SLUICE_SMTP_* to point at a real provider and remove the
+# mailpit service. Common providers:
+#
+#   Resend    SLUICE_SMTP_HOST=smtp.resend.com         PORT=465 USER=resend             PASS=<api-key>
+#   Postmark  SLUICE_SMTP_HOST=smtp.postmarkapp.com    PORT=587 USER=<server-token>     PASS=<server-token>
+#   SES       SLUICE_SMTP_HOST=email-smtp.us-east-1.amazonaws.com PORT=587 USER=<AKIA...> PASS=<smtp-secret>
+#   Gmail     SLUICE_SMTP_HOST=smtp.gmail.com          PORT=587 USER=<addr>             PASS=<app-password>
 
 services:
   sluice:
@@ -11,15 +23,28 @@ services:
     image: sluice:latest
     container_name: sluice
     ports:
-      - "7000:7000"
+      # Host port is 7777, not 7000: Safari (and some older Chrome builds)
+      # treat 7000 as a restricted port and refuse to connect. Container still
+      # listens on 7000 internally; only the host-side publish changes.
+      - "7777:7000"
     environment:
-      # Fill these in to send real mail. Leave blank to print codes to logs.
-      SLUICE_SMTP_HOST: "${SLUICE_SMTP_HOST:-}"
-      SLUICE_SMTP_PORT: "${SLUICE_SMTP_PORT:-587}"
+      # Defaults point at the mailpit sidecar. Override any of these to swap in
+      # a production provider from the list above. STARTTLS is off for mailpit
+      # (plaintext inside the compose network) and on for every real provider
+      # on port 587.
+      SLUICE_SMTP_HOST: "${SLUICE_SMTP_HOST:-mailpit}"
+      SLUICE_SMTP_PORT: "${SLUICE_SMTP_PORT:-1025}"
       SLUICE_SMTP_USER: "${SLUICE_SMTP_USER:-}"
       SLUICE_SMTP_PASS: "${SLUICE_SMTP_PASS:-}"
       SLUICE_SMTP_FROM: "${SLUICE_SMTP_FROM:-sluice@localhost}"
-      SLUICE_SMTP_STARTTLS: "${SLUICE_SMTP_STARTTLS:-1}"
+      SLUICE_SMTP_FROM_NAME: "${SLUICE_SMTP_FROM_NAME:-Sluice}"
+      SLUICE_SMTP_STARTTLS: "${SLUICE_SMTP_STARTTLS:-0}"
+      # Host-visible URL for the startup banner. The container still binds
+      # 7000 internally; this is just so the banner tells you where YOU reach
+      # it from the host browser.
+      SLUICE_EXTERNAL_URL: "${SLUICE_EXTERNAL_URL:-http://localhost:7777}"
+    depends_on:
+      - mailpit
     volumes:
       - sluice-data:/data
     restart: unless-stopped
@@ -29,5 +54,23 @@ services:
       timeout: 5s
       retries: 3
 
+  # Development SMTP catcher. Accepts any auth, keeps messages in a local
+  # volume, exposes a web UI at :8025 where sign-in codes are visible. Not for
+  # production: in prod, point SLUICE_SMTP_HOST at a real provider and remove
+  # this service.
+  mailpit:
+    image: axllent/mailpit:v1.20
+    container_name: sluice-mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "500"
+    volumes:
+      - mailpit-data:/data
+
 volumes:
   sluice-data:
+  mailpit-data:

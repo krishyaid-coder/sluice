@@ -1,34 +1,35 @@
 {% extends "base.html" %}
 {% block body %}
-<section class="sec">
-  <div class="sec-head">
-    <div class="sec-tag">Sessions</div>
-    <h2 class="sec-title">One conversation, one taint set.</h2>
-    <div class="sec-cite">Last 24h</div>
+
+<div class="content-head">
+  <div>
+    <h1 class="page-title">Sessions</h1>
+    <div class="page-note">One conversation, one taint set</div>
   </div>
-  <table>
-    <thead>
-      <tr>
-        <th>Session</th>
-        <th>Events</th>
-        <th>Taint marks</th>
-        <th>Last seen</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for row in sessions %}
-      <tr>
-        <td>
-          <a href="{{ mount }}/workmap?session_id={{ row.session_id }}">{{ row.session_id[:12] }}…</a>
-        </td>
-        <td>{{ row.events }}</td>
-        <td>{{ row.marks }}</td>
-        <td>{{ row.last_ts }}</td>
-      </tr>
-      {% else %}
-      <tr><td colspan="4" class="muted">No sessions yet.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+  <div class="page-meta">window · 24h</div>
+</div>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Session</th>
+      <th class="num">Events</th>
+      <th class="num">Taint marks</th>
+      <th>Last seen</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in sessions %}
+    <tr>
+      <td><a href="{{ mount }}/workmap?session_id={{ row.session_id }}" style="color:var(--text);">{{ row.session_id[:12] }}…</a></td>
+      <td class="num">{{ row.events }}</td>
+      <td class="num">{{ row.marks }}</td>
+      <td>{{ row.last_ts }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:32px;">No sessions yet</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
 {% endblock %}
