@@ -178,6 +178,18 @@ docker compose up --build
 
 Dashboard: `http://localhost:7000/_sluice/` (compose maps container port 7000). Codes print in `docker compose logs -f sluice` unless `SLUICE_SMTP_*` is set. Image: `ghcr.io/krishyaid-coder/sluice:0.6.0`.
 
+### ADAP demo (Sluice × Hardalion)
+
+A joint walkthrough, start to finish on one machine. Dashboard is on `7777` in this stack, not `7000`, so the two compose files don't clash.
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.demo.yaml up -d --build
+docker compose -f docker-compose.yaml -f docker-compose.demo.yaml run --rm demo-drive
+open http://localhost:7777/_sluice/
+```
+
+See [tools/demo/README.md](tools/demo/README.md) for the stack layout and [tools/demo/REPRODUCE.md](tools/demo/REPRODUCE.md) for the step-by-step narration used in the recording.
+
 ## Policy
 
 Rules match top to bottom. Actions: `block`, `redact`, `flag`, `pass`, and `pseudonymize` (PII only).
