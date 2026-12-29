@@ -2,6 +2,24 @@
 
 Same contract as `docs/wire-contract-v1.md` in the harness repository. If the two files disagree, fix them together. Do not let one drift.
 
+ADAP decides. Sluice enforces. The two audit halves join on `call_id`, `adap_receipt_id`, and `adap_receipt_hash`.
+
+```mermaid
+flowchart TD
+  A["1 Agent<br/>signs intent + Alice→writer chain"] --> G["2 ADAP gateway<br/>adap-core 0.2.0"]
+  G -. grants .-> PG[("adap_grants")]
+  G -->|"BLOCK"| B["2a Authority BLOCK<br/>signed receipt · Sluice never sees it"]
+  G -->|"ALLOW"| F["3 Forward<br/>_adap + _adap_receipt<br/>X-Sluice-Authority"]
+  F --> V["4 Sluice verify<br/>hop · signature · ALLOW · extract"]
+  V --> E["5 Egress scan<br/>secrets · PII · taint · injection"]
+  E -->|"block"| X["5a Sluice BLOCK"]
+  E -->|"pass"| P["5b Sluice pass"]
+  P --> T["6 MCP tool"]
+  B -.-> J["7 Stitch<br/>call_id · receipt_id · receipt_hash"]
+  X -.-> J
+  P -.-> J
+```
+
 ## Invariants
 
 1. The hot path is network-free inside Sluice. The only network call Sluice makes is the upstream forward it already makes. ADAP verification, when enabled, is an in-process Ed25519 check.

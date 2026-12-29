@@ -76,6 +76,28 @@ flowchart LR
 
 Desktop: `Cursor -> sluice stdio -> MCP server`. Server: `client -> :4444 -> pipeline -> upstream`.
 
+## ADAP receipts
+
+Optional. Off unless `adap.enabled` is set. ADAP (Hardalion) signs whether this agent may make this call for this person. Sluice verifies that receipt in-process (no hop to ADAP), then runs its own egress rules. A signed ALLOW can still be a Sluice BLOCK. The two logs join on `call_id`, `adap_receipt_id`, and `adap_receipt_hash`.
+
+```mermaid
+flowchart TD
+  A["1 Agent<br/>signs intent + Alice→writer chain"] --> G["2 ADAP gateway<br/>adap-core 0.2.0"]
+  G -. grants .-> PG[("adap_grants")]
+  G -->|"BLOCK"| B["2a Authority BLOCK<br/>signed receipt · Sluice never sees it"]
+  G -->|"ALLOW"| F["3 Forward<br/>_adap + _adap_receipt<br/>X-Sluice-Authority"]
+  F --> V["4 Sluice verify<br/>hop · signature · ALLOW · extract"]
+  V --> E["5 Egress scan<br/>secrets · PII · taint · injection"]
+  E -->|"block"| X["5a Sluice BLOCK"]
+  E -->|"pass"| P["5b Sluice pass"]
+  P --> T["6 MCP tool"]
+  B -.-> J["7 Stitch<br/>call_id · receipt_id · receipt_hash"]
+  X -.-> J
+  P -.-> J
+```
+
+Wire contract: [docs/adap-contract-v1.md](docs/adap-contract-v1.md).
+
 ## What this is not
 
 Most MCP scanners look at one message. They ask whether this envelope contains a key. Sluice still does that. It also asks a second question: has this value already been inside the session, and is it now leaving through another tool?
